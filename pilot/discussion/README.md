@@ -33,3 +33,7 @@ Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-chang
 | [Units](units-5-pages.md) | How should the spec and evaluator handle printed units and equivalent quantities? |
 
 Earlier review threads remain available for [Jishu's examples](https://github.com/globalforms/toolkit/pull/10), [the Aetna review](https://github.com/globalforms/toolkit/pull/12), [shifted-box matching](https://github.com/globalforms/toolkit/pull/14), and [annotation guidance](https://github.com/globalforms/toolkit/pull/15). The [Python Gateway, contract and scoring starter](https://github.com/globalforms/toolkit/pull/13) has its own implementation review.
+
+## Offline recovery audit
+
+[Candidate recovery and Track B probes](recovery-audit.md) cover selection lists, date rendering, requiredness and segmented entries.

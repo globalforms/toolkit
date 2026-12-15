@@ -1,0 +1,19 @@
+{
+  "choice": 3224,
+  "cue_documents_date_mask": 4,
+  "cue_documents_localized_mask": 1,
+  "cue_documents_many": 1,
+  "cue_documents_obligation": 11,
+  "cue_documents_one": 4,
+  "date": 259,
+  "date_constraints": 11,
+  "documents": 200,
+  "documents_with_date_constraints": 4,
+  "documents_with_repeated_labels": 191,
+  "empty_pages": 4,
+  "nonempty_documents": 200,
+  "ocr_pages": 8,
+  "pages": 458,
+  "pages_with_widgets": 148,
+  "text": 9687
+}
