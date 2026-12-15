@@ -73,17 +73,19 @@ The saved Track A prediction scores 100% geometry and joint-field F1. The recove
 
 ### Generate with Gateway
 
-Set `MODEL_ID` and either `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN`. A cache miss can incur provider charges. See the [Gateway guide](examples/vercel-gateway/README.md) for model compatibility and cache behavior.
+Set `MODEL_ID` and either `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN`. A cache miss can incur provider charges. See the [Gateway guide](examples/vercel-gateway/README.md) for model compatibility and cache behavior. No Vercel setup? The same commands work against any OpenAI-compatible endpoint by setting `OPENAI_BASE_URL` and `OPENAI_API_KEY`, or use the offline checks (`contract.py validate`, `score.py`, `score_completion.py`) and cached predictions, which need no credentials.
 
 ```sh
 f=fixtures/locker
 mkdir -p output/gateway
 uv run --locked --extra gateway python examples/vercel-gateway/gateway.py predict \
-  "$MODEL_ID" "$f/locker.pdf" output/gateway/cache > output/gateway/prediction.json
+  "$MODEL_ID" "$f/locker.pdf" > output/gateway/prediction.json
 uv run --locked --extra gateway python examples/vercel-gateway/gateway.py complete \
   "$MODEL_ID" output/gateway/prediction.json "$f/scenarios/collection.txt" \
-  output/gateway/cache > output/gateway/completion.json
+  > output/gateway/completion.json
 ```
+
+Both commands accept an optional trailing `cache_dir` argument. It defaults to `GLOBALFORMS_CACHE_DIR` (exported env or repo `.env`), else a gitignored `output/gateway/cache` under the repo root.
 
 That runs Track B against the recovered FormSpec. Use `"$f/reference.json"` in place of `output/gateway/prediction.json` for oracle mode.
 

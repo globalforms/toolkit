@@ -31,16 +31,40 @@ Gateway model that supports PDF file inputs and the emitted JSON Schema, includi
 dynamic keys. The starter uses the OpenAI Responses API via AI Gateway. A cache miss
 can incur provider charges.
 
+No Vercel setup? Two alternatives, neither needing Vercel:
+
+- **Bring your own provider.** The starter speaks the OpenAI Responses API, so
+  any endpoint that exposes it works: set `OPENAI_BASE_URL` and `OPENAI_API_KEY`
+  (e.g. OpenAI's own API) and re-run. The cache key includes the endpoint, so a
+  cached result from one provider is never replayed for another.
+- **No credentials at all.** The offline checks work without any:
+  `python contract.py validate < prediction.json`,
+  `python score.py prediction.json review.json` (and the Track B equivalents).
+  Cached predictions replay without credentials too.
+
+**Gemini is not covered by this path.** The starter speaks the OpenAI Responses API
+(`/v1/responses`) with PDF file input and a dynamic-key JSON Schema. Google's
+OpenAI-compatible endpoint exposes chat completions, not the Responses API, so
+`OPENAI_BASE_URL` pointing at it will not work — and Gemini also returns its own
+box coordinates, which need normalization before producing a FormSpec. The native
+Gemini adapter is tracked separately in
+[Form2Agent #338](https://github.com/Jordy-VL/form2agent/issues/338) and has its
+own provider-specific cache.
+
+When no usable credential is found, the CLI prints this guidance to stderr and exits 1.
+
 ```sh
 out=../../output/track-a
 mkdir -p "$out"
-python gateway.py predict "$MODEL_ID" ../../fixtures/locker/locker.pdf "$out/cache" > "$out/locker.json"
+python gateway.py predict "$MODEL_ID" ../../fixtures/locker/locker.pdf > "$out/locker.json"
 python contract.py validate < "$out/locker.json"
 python score.py "$out/locker.json" ../../fixtures/locker/review.json
 ```
 
-The cache key includes the endpoint, model, input, schema and prompt. Use a private
-cache directory. Cached output is revalidated and replay works without credentials.
+The cache key includes the endpoint, model, input, schema and prompt. The optional
+`cache_dir` argument defaults to `GLOBALFORMS_CACHE_DIR` (exported env or repo `.env`),
+else a gitignored `output/gateway/cache` under the repo root. Use a private cache
+directory if you export `GLOBALFORMS_CACHE_DIR`. Cached output is revalidated and replay works without credentials.
 Identical requests sharing a cache directory are serialized across processes. The client disables automatic retries. A failed or interrupted dispatch leaves a request-specific `.attempt` marker. Inspect the error and confirm whether another request is appropriate before deleting that marker and retrying. A successful cached result can be replayed even if the process stopped before removing its marker.
 
 The Gateway starter uses the shared `pilot-2` FormSpec and PDF-point boxes. The separate native Gemini prototype normalizes its provider's boxes before producing FormSpec and has a provider-specific cache. Both use a per-request lock and an explicit dispatch marker; their cache records are transport-specific.
@@ -55,11 +79,11 @@ With a Gateway model, try the locker fixture from this directory. The cache incl
 f=../../fixtures/locker
 out=../../output/track-b
 mkdir -p "$out"
-python gateway.py complete "$MODEL_ID" "$f/reference.json" "$f/scenarios/collection.txt" "$out/cache" > "$out/oracle.json"
+python gateway.py complete "$MODEL_ID" "$f/reference.json" "$f/scenarios/collection.txt" > "$out/oracle.json"
 python score_completion.py "$out/oracle.json" "$f/expected/collection.json" "$f/reference.json"
 
 recovered="$f/predictions/receipt.json"  # or the JSON from your Track A run
-python gateway.py complete "$MODEL_ID" "$recovered" "$f/scenarios/collection.txt" "$out/cache" > "$out/recovered.json"
+python gateway.py complete "$MODEL_ID" "$recovered" "$f/scenarios/collection.txt" > "$out/recovered.json"
 python score_completion.py "$out/recovered.json" "$f/expected/collection.json" "$f/reference.json" --recovered "$recovered"
 ```
 

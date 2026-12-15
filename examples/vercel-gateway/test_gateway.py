@@ -5,12 +5,14 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 import hashlib
 from importlib.util import find_spec
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 import re
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 if find_spec("openai") is None:
     raise unittest.SkipTest("Install the gateway extra to run the Gateway transport tests")
@@ -20,7 +22,9 @@ from openai import OpenAI
 from pydantic import ValidationError
 
 from contract import completion_contract, prediction_contract, validate_completion
-from gateway import GATEWAY_URL, predict_completion, predict_form_spec
+import gateway
+from gateway import GATEWAY_URL, MissingCredentialsError, predict_completion, predict_form_spec
+from typer.testing import CliRunner
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "locker"
 MODEL = "test/mock"
@@ -74,7 +78,12 @@ class GatewayTests(unittest.TestCase):
             next(iter(prediction["fields"].values()))["regions"] = ["absent"]
             with self.assertRaisesRegex(ValidationError, "Unknown or multiply owned region"):
                 predict_form_spec(MODEL, pdf, cache / "invalid", client=client)
-            self.assertEqual(list((cache / "invalid").glob("*.json")), [])
+            # The failed dispatch retains the raw output for review; no replayable entry.
+            artifact = next((cache / "invalid").glob("*.attempt.json"))
+            saved = json.loads(artifact.read_text(encoding="utf-8"))
+            self.assertEqual(saved["status"], "completed")
+            self.assertIn("Unknown or multiply owned region", saved["error"])
+            self.assertIn("absent", saved["raw_output"])
             with self.assertRaisesRegex(RuntimeError, "Previous dispatch"):
                 predict_form_spec(MODEL, pdf, cache / "invalid", client=client)
             self.assertEqual(len(calls), 2)
@@ -176,6 +185,80 @@ class GatewayTests(unittest.TestCase):
                 {"spec": recovered, "scenario": scenario},
                 {"spec": oracle, "scenario": scenario + " Additional facts."},
             ])
+
+
+class CacheDirResolutionTests(unittest.TestCase):
+    def test_explicit_argument_wins(self):
+        self.assertEqual(gateway.resolve_cache_dir(Path("/tmp/explicit")), Path("/tmp/explicit"))
+
+    def test_exported_env_var_beats_dotenv_and_default(self):
+        with patch.dict(os.environ, {"GLOBALFORMS_CACHE_DIR": "/tmp/env-cache"}, clear=True), \
+             patch.object(gateway, "dotenv_values", return_value={"GLOBALFORMS_CACHE_DIR": "/tmp/dotenv"}):
+            self.assertEqual(gateway.resolve_cache_dir(None), Path("/tmp/env-cache"))
+
+    def test_dotenv_override_and_repo_default(self):
+        with patch.dict(os.environ, {}, clear=True), \
+             patch.object(gateway, "dotenv_values", return_value={"GLOBALFORMS_CACHE_DIR": "/tmp/dotenv"}):
+            self.assertEqual(gateway.resolve_cache_dir(None), Path("/tmp/dotenv"))
+        with patch.dict(os.environ, {}, clear=True), \
+             patch.object(gateway, "dotenv_values", return_value={}):
+            self.assertEqual(gateway.resolve_cache_dir(None),
+                             gateway.REPO_ROOT / "output" / "gateway" / "cache")
+
+
+class CredentialResolutionTests(unittest.TestCase):
+    def test_base_url_override_and_gateway_default(self):
+        with patch.dict(os.environ, {"OPENAI_BASE_URL": "https://example.test/v1"}, clear=True):
+            self.assertEqual(gateway.resolve_base_url(), "https://example.test/v1")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(gateway.resolve_base_url(), GATEWAY_URL)
+
+    def test_api_key_precedence_and_fallback(self):
+        with patch.dict(os.environ, {
+            "AI_GATEWAY_API_KEY": "gateway-key",
+            "VERCEL_OIDC_TOKEN": "oidc-token",
+            "OPENAI_API_KEY": "openai-key",
+        }, clear=True):
+            self.assertEqual(gateway.resolve_api_key(), "gateway-key")
+        with patch.dict(os.environ, {"VERCEL_OIDC_TOKEN": "oidc-token",
+                                     "OPENAI_API_KEY": "openai-key"}, clear=True):
+            self.assertEqual(gateway.resolve_api_key(), "oidc-token")
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "openai-key"}, clear=True):
+            self.assertEqual(gateway.resolve_api_key(), "openai-key")
+
+    def test_missing_credentials_raise_with_guidance(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(MissingCredentialsError) as ctx:
+                gateway.resolve_api_key()
+        message = str(ctx.exception)
+        for fragment in ("AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "OPENAI_BASE_URL",
+                         "OPENAI_API_KEY", "contract.py validate"):
+            self.assertIn(fragment, message)
+
+    def test_missing_credentials_leave_no_marker_or_json(self):
+        with TemporaryDirectory() as temp:
+            cache = Path(temp)
+            with patch.dict(os.environ, {}, clear=True):
+                with self.assertRaises(MissingCredentialsError):
+                    gateway.generate_cached(
+                        model="test/mock", name="form_spec",
+                        contract={"prompt": "p", "schema": {}},
+                        content=[{"type": "input_text", "text": "x"}],
+                        validate=lambda value: value,
+                        cache_dir=cache,
+                    )
+            self.assertEqual(list(cache.glob("*.attempt")), [])
+            self.assertEqual(list(cache.glob("*.json")), [])
+
+    def test_cli_missing_credentials_exit_cleanly(self):
+        from gateway import app
+        with TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {}, clear=True):
+                result = CliRunner().invoke(app, ["predict", "test/mock",
+                                                  str(FIXTURE / "locker.pdf"), temp])
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("AI_GATEWAY_API_KEY", result.output)
+        self.assertNotIn("Traceback", result.output)
 
 
 if __name__ == "__main__":
