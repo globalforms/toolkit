@@ -261,5 +261,139 @@ class CredentialResolutionTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.output)
 
 
+class RasterizeTests(unittest.TestCase):
+    """The --rasterize path: page images out, boxes remapped back to PDF points."""
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_rasterize_sends_page_images_and_remaps_pixel_boxes(self):
+        from globalforms.rasterize import render_pdf
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        prediction = read_json("reference.json")
+        pages = render_pdf(pdf)
+        self.assertGreaterEqual(len(pages), 1)
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            content = request["input"][0]["content"]
+            self.assertEqual([part["type"] for part in content], ["input_image"] * len(pages))
+            for part in content:
+                self.assertTrue(part["image_url"].startswith("data:image/png;base64,"))
+            return prediction
+
+        expected = json.loads(json.dumps(prediction))
+        for group in ("regions", "evidence"):
+            for anchor in expected[group].values():
+                anchor["bbox"] = pages[anchor["page"] - 1].to_pdf_points(anchor["bbox"])
+
+        with TemporaryDirectory() as temp, mock_gateway(handler) as client:
+            cache = Path(temp)
+            self.assertEqual(
+                predict_form_spec(MODEL, pdf, cache, client=client, rasterize=True,
+                                  image_box_space="pixels"),
+                expected)
+            # The cache stores the model's raw pixel-space output; replay remaps again.
+            self.assertEqual(
+                predict_form_spec(MODEL, pdf, cache, rasterize=True, image_box_space="pixels"),
+                expected)
+            self.assertEqual(len(calls), 1)
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_normalized_boxes_round_trip_to_points(self):
+        from globalforms.rasterize import render_pdf
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        prediction = read_json("reference.json")
+        pages = render_pdf(pdf)
+
+        def handler(request):
+            normalized = json.loads(json.dumps(prediction))
+            for group in ("regions", "evidence"):
+                for anchor in normalized[group].values():
+                    width, height = pages[anchor["page"] - 1].size_pts
+                    anchor["bbox"] = [value / extent * 1000
+                                      for value, extent in zip(anchor["bbox"], (width, height, width, height))]
+            return normalized
+
+        with TemporaryDirectory() as temp, mock_gateway(handler) as client:
+            result = predict_form_spec(MODEL, pdf, Path(temp), client=client, rasterize=True,
+                                       image_box_space="normalized")
+        for group in ("regions", "evidence"):
+            for key, anchor in result[group].items():
+                for got, want in zip(anchor["bbox"], prediction[group][key]["bbox"]):
+                    self.assertAlmostEqual(got, want, delta=1e-6)
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_points_space_passes_through_and_unknown_page_fails(self):
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        prediction = read_json("reference.json")
+        with TemporaryDirectory() as temp, mock_gateway(lambda request: prediction) as client:
+            self.assertEqual(
+                predict_form_spec(MODEL, pdf, Path(temp), client=client, rasterize=True,
+                                  image_box_space="points"),
+                prediction)
+        stray = json.loads(json.dumps(prediction))
+        stray["regions"][next(iter(stray["regions"]))]["page"] = 99
+        with TemporaryDirectory() as temp, mock_gateway(lambda request: stray) as client:
+            with self.assertRaisesRegex(ValueError, "unknown page 99"):
+                predict_form_spec(MODEL, pdf, Path(temp), client=client, rasterize=True,
+                                  image_box_space="points")
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_raster_dpi_flows_to_the_raster(self):
+        import struct
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        prediction = read_json("reference.json")
+        seen = []
+
+        def handler(request):
+            for part in request["input"][0]["content"]:
+                raw = base64.b64decode(part["image_url"].split(",", 1)[1])
+                seen.append(struct.unpack(">II", raw[16:24]))
+            return prediction
+
+        with TemporaryDirectory() as temp, mock_gateway(handler) as client:
+            predict_form_spec(MODEL, pdf, Path(temp), client=client, rasterize=True,
+                              image_box_space="pixels", raster_dpi=144)
+        # The locker page is 440x300 pt -> 880x600 px at 144 dpi.
+        self.assertTrue(seen)
+        for size in seen:
+            self.assertEqual(size, (880, 600))
+
+    def test_remapped_boxes_outside_the_page_are_rejected(self):
+        from globalforms.rasterize import RenderedPage
+        page = RenderedPage(1, b"", (612.0, 792.0), (1581, 2046))
+        prediction = {"regions": {"r1": {"page": 1, "bbox": [50, 1128, 900, 30]}}, "evidence": {}}
+        # Pixel-scale values read as normalized land far below a 792pt page.
+        with self.assertRaisesRegex(ValueError, "outside the 612x792"):
+            gateway.remap_image_boxes(json.loads(json.dumps(prediction)), [page],
+                                      gateway.ImageBoxSpace.normalized)
+        # The same values as pixels land on-page and are accepted.
+        accepted = gateway.remap_image_boxes(json.loads(json.dumps(prediction)), [page],
+                                             gateway.ImageBoxSpace.pixels)
+        x, y, width, height = accepted["regions"]["r1"]["bbox"]
+        self.assertLess(x + width, 612)
+        self.assertLess(y + height, 792)
+
+    def test_missing_or_unknown_image_box_space_fails_before_dispatch(self):
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        with TemporaryDirectory() as temp:
+            for bad in (None, "furlongs"):
+                with self.subTest(space=bad):
+                    with self.assertRaisesRegex(ValueError, "explicit image box space"):
+                        predict_form_spec(MODEL, pdf, temp, client=object(), rasterize=True,
+                                          image_box_space=bad)
+            self.assertEqual(list(Path(temp).glob("*")), [])
+
+    def test_cli_rasterize_without_box_space_exits_cleanly(self):
+        from gateway import app
+        with TemporaryDirectory() as temp:
+            result = CliRunner().invoke(app, ["predict", "test/mock",
+                                              str(FIXTURE / "locker.pdf"), temp, "--rasterize"])
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("--image-box-space", result.output)
+        self.assertIn("normalized", result.output)
+        self.assertNotIn("Traceback", result.output)
+
+
 if __name__ == "__main__":
     unittest.main()

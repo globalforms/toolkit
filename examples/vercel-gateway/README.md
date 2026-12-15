@@ -51,6 +51,35 @@ Gemini adapter is tracked separately in
 [Form2Agent #338](https://github.com/Jordy-VL/form2agent/issues/338) and has its
 own provider-specific cache.
 
+**Endpoints that accept images but not PDF file input.** Some OpenAI-compatible
+servers do not implement `input_file` PDF parts and may accept them while
+silently ignoring the content. `predict --rasterize` renders each page to a
+PNG with the shared `globalforms.rasterize` module (longest edge 1200 px,
+matching the fixtures pipeline) and sends the pages as `input_image` parts on
+the same Responses API request. It needs the `raster` extra:
+
+```sh
+uv sync --locked --extra gateway --extra raster
+python gateway.py predict "$MODEL_ID" ../../fixtures/locker/locker.pdf \
+  --rasterize --image-box-space normalized > "$out/locker-raster.json"
+```
+
+`--image-box-space` is required with `--rasterize`, because the box convention
+is provider-specific and a wrong guess silently misplaces every box:
+
+| Value | Convention |
+| --- | --- |
+| `normalized` | 0-1000 per axis (Qwen-VL style grounding) |
+| `pixels` | absolute top-left raster pixels |
+| `points` | already PDF points in the pilot frame |
+
+Remapped boxes must land on the page (small edge overshoot allowed); a
+systematic miss raises instead of shipping a silently misplaced FormSpec. The
+cache stores the model's raw output, so replay remaps without double-applying.
+Pages with nonzero `/Rotate` are rejected, matching the pilot frame. The
+`globalforms.rasterize` module is provider-agnostic: `RenderedPage` exposes
+exact pixel-to-point and normalized-to-point transforms plus `data_url()`.
+
 When no usable credential is found, the CLI prints this guidance to stderr and exits 1.
 
 ```sh

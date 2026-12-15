@@ -1,6 +1,7 @@
 """Generate pilot submissions through the Vercel AI Gateway Responses API."""
 
 import base64
+from enum import Enum
 import hashlib
 import json
 import os
@@ -130,13 +131,87 @@ def dispatch(client, request, validate, attempt):
         raise
 
 
-def predict_form_spec(model, pdf, cache_dir, *, client=None):
+def predict_form_spec(model, pdf, cache_dir, *, client=None, rasterize=False,
+                      image_box_space=None, raster_dpi=None):
+    """Generate a Track A FormSpec from a blank PDF.
+
+    With ``rasterize``, pages are sent as PNG ``input_image`` parts for endpoints
+    that accept images but not PDF file input, and an explicit ``image_box_space``
+    is required: predicted anchor boxes are remapped from that convention to PDF
+    points after validation. The cache stores the model's raw output, so replay
+    remaps again without double-applying.
+    """
+    if rasterize and image_box_space not in IMAGE_BOX_SPACES:
+        raise ValueError(
+            f"Rasterizing requires an explicit image box space, one of "
+            f"{', '.join(IMAGE_BOX_SPACES)} (got {image_box_space!r}); the convention "
+            "is provider-specific and a wrong guess silently misplaces every box")
+    if rasterize:
+        from globalforms.rasterize import render_pdf
+        pages = render_pdf(pdf, dpi=raster_dpi)
+        if not pages:
+            raise ValueError("The PDF has no pages to rasterize")
+        content = [{"type": "input_image", "image_url": page.data_url()} for page in pages]
+        value = generate_cached(
+            model=model, name="form_spec", contract=prediction_contract(),
+            content=content, validate=validate_prediction, cache_dir=cache_dir, client=client,
+        )
+        return remap_image_boxes(value, pages, image_box_space)
     data = base64.b64encode(pdf).decode("ascii")
     return generate_cached(
         model=model, name="form_spec", contract=prediction_contract(),
         content=[{"type": "input_file", "filename": "form.pdf", "file_data": f"data:application/pdf;base64,{data}"}],
         validate=validate_prediction, cache_dir=cache_dir, client=client,
     )
+
+
+class ImageBoxSpace(str, Enum):
+    """Coordinate convention of predicted boxes when dispatching page rasters."""
+
+    pixels = "pixels"      # top-left raster pixels, absolute
+    normalized = "normalized"  # 0-1000 per axis (Qwen-VL style grounding)
+    points = "points"      # already PDF points in the pilot frame
+
+
+IMAGE_BOX_SPACES = tuple(space.value for space in ImageBoxSpace)
+
+
+def remap_image_boxes(prediction, pages, space):
+    """Convert predicted region/evidence boxes from the declared raster space to PDF points.
+
+    The cache stores the model's raw output, so this is applied to every replay and
+    must stay side-effect free apart from the returned boxes. Remapped boxes must
+    land on the page (small edge overshoot allowed); a systematic miss means the
+    declared space does not match the provider's convention at this resolution --
+    the raw output stays cached, so replay with the matching space instead of
+    dispatching again.
+    """
+    for group in ("regions", "evidence"):
+        for anchor in prediction[group].values():
+            number = anchor["page"]
+            if not 1 <= number <= len(pages):
+                raise ValueError(
+                    f"Prediction references unknown page {number} of {len(pages)} rasterized pages")
+            page = pages[number - 1]
+            box = anchor["bbox"]
+            if space == ImageBoxSpace.pixels:
+                box = page.to_pdf_points(box)
+            elif space == ImageBoxSpace.normalized:
+                box = page.normalized_to_points(box)
+            # "points" is already in the pilot frame.
+            width_pts, height_pts = page.size_pts
+            slack = 0.05 * max(width_pts, height_pts)
+            x, y, width, height = box
+            if (x < -slack or y < -slack
+                    or x + width > width_pts + slack or y + height > height_pts + slack):
+                raise ValueError(
+                    f"{group} box [{x:.1f}, {y:.1f}, {width:.1f}, {height:.1f}] falls outside "
+                    f"the {width_pts:.0f}x{height_pts:.0f} pt page {number}; the declared image "
+                    f"box space {getattr(space, 'value', space)!r} does not match the provider's "
+                    "convention at this resolution. The raw output is cached: replay with the "
+                    "matching --image-box-space instead of dispatching again.")
+            anchor["bbox"] = box
+    return prediction
 
 
 def predict_completion(model, spec, scenario, cache_dir, *, client=None):
@@ -149,16 +224,41 @@ def predict_completion(model, spec, scenario, cache_dir, *, client=None):
 
 
 @app.command()
-def predict(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None)) -> None:
+def predict(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None),
+            rasterize: bool = typer.Option(False, "--rasterize", help=(
+                "Rasterize pages and send them as images, for endpoints that accept images "
+                "but not PDF file input (requires the raster extra).")),
+            image_box_space: ImageBoxSpace | None = typer.Option(None, "--image-box-space", help=(
+                "Required with --rasterize. Coordinate convention of predicted boxes: pixels "
+                "(absolute raster pixels, top-left), normalized (0-1000 per axis, Qwen-VL "
+                "style grounding) or points (already PDF points).")),
+            raster_dpi: float | None = typer.Option(None, "--raster-dpi", help=(
+                "With --rasterize: render at this resolution instead of the 1200 px longest-edge "
+                "default. Servers may clamp large images; the cache key includes the rendered "
+                "content, so DPI changes never collide with earlier caches."))) -> None:
     """Generate a Track A FormSpec from a blank PDF.
 
     CACHE_DIR defaults to GLOBALFORMS_CACHE_DIR (env or repo .env), else output/gateway/cache.
     """
+    if rasterize and image_box_space is None:
+        typer.echo(
+            "--rasterize requires --image-box-space: the box convention is provider-specific.\n"
+            "  normalized  0-1000 per axis (Qwen-VL grounding)\n"
+            "  pixels      absolute top-left raster pixels\n"
+            "  points      already PDF points in the pilot frame",
+            err=True)
+        raise typer.Exit(code=1)
     try:
-        value = predict_form_spec(model, pdf.read_bytes(), resolve_cache_dir(cache_dir))
+        value = predict_form_spec(model, pdf.read_bytes(), resolve_cache_dir(cache_dir),
+                                  rasterize=rasterize, image_box_space=image_box_space,
+                                  raster_dpi=raster_dpi)
     except MissingCredentialsError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1)
+    if rasterize:
+        typer.echo(
+            f"Note: boxes remapped from raster {image_box_space.value} space to PDF points; "
+            "verify the provider's grounding convention (Form2Agent #338).", err=True)
     print(json.dumps(value))
 
 

@@ -85,7 +85,7 @@ uv run --locked --extra gateway python examples/vercel-gateway/gateway.py comple
   > output/gateway/completion.json
 ```
 
-Both commands accept an optional trailing `cache_dir` argument. It defaults to `GLOBALFORMS_CACHE_DIR` (exported env or repo `.env`), else a gitignored `output/gateway/cache` under the repo root.
+Both commands accept an optional trailing `cache_dir` argument. It defaults to `GLOBALFORMS_CACHE_DIR` (exported env or repo `.env`), else a gitignored `output/gateway/cache` under the repo root. Endpoints that accept images but not PDF file input (e.g. local omlx) can rasterize pages instead: `predict --rasterize --image-box-space {normalized|pixels|points}` with the `raster` extra; see the [Gateway guide](examples/vercel-gateway/README.md).
 
 That runs Track B against the recovered FormSpec. Use `"$f/reference.json"` in place of `output/gateway/prediction.json` for oracle mode.
 
