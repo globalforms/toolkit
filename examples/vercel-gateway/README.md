@@ -80,6 +80,22 @@ Pages with nonzero `/Rotate` are rejected, matching the pilot frame. The
 `globalforms.rasterize` module is provider-agnostic: `RenderedPage` exposes
 exact pixel-to-point and normalized-to-point transforms plus `data_url()`.
 
+### Ground form fields in the model's native detection format
+
+`ground` asks the model, one page per request, for a flat JSON list of
+`{"bbox_2d": [x1, y1, x2, y2], "label": ...}` on the 0-1000 per-axis grid that
+Qwen-VL-style grounding heads are trained on, then converts the grid corners to
+top-left PDF points. Per-page dispatch keeps each request to a single image and
+each page caches independently. The output is a JSON list of `{page, label,
+bbox}` entries -- the input to the consolidation step, or an artifact to
+inspect by hand. Boxes describe the writable input area only; printed labels
+stay out of the geometry and belong in the evidence layer of a FormSpec.
+
+```sh
+uv sync --locked --extra gateway --extra raster
+python gateway.py ground "$MODEL_ID" "$form.pdf" > "$out/grounding.json"
+```
+
 When no usable credential is found, the CLI prints this guidance to stderr and exits 1.
 
 ```sh

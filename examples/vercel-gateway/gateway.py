@@ -223,6 +223,87 @@ def predict_completion(model, spec, scenario, cache_dir, *, client=None):
     )
 
 
+# Qwen-VL grounding: the model's native detection format is a flat JSON list of
+# {"bbox_2d": [x1, y1, x2, y2], "label": ...} on a 0-1000 per-axis grid. Eliciting
+# boxes in that format -- instead of inside the nested FormSpec schema -- keeps the
+# grounding head in its trained mode; assembly into a FormSpec is a separate step.
+GROUNDING_INSTRUCTIONS = (
+    "Detect every form field and answer area on this page of a blank form. "
+    'Return a JSON list of objects: {"bbox_2d": [x1, y1, x2, y2], "label": "<label>"}. '
+    "Box only the writable input area -- the line, box or checkbox mark where someone writes or "
+    "marks an answer -- not the printed label text and not surrounding whitespace. For "
+    "multiple-choice questions, emit one entry per option, boxing that option's mark or answer "
+    "line. Coordinates use the 0-1000 grid: x1,y1 is the top-left corner, x2,y2 the bottom-right. "
+    "One entry per input area, labeled with its printed text when present. JSON only."
+)
+
+
+def grounding_contract():
+    """Schema for the native bbox_2d grounding list (internal elicitation format)."""
+    return {"prompt": GROUNDING_INSTRUCTIONS, "schema": {
+        "type": "array",
+        "items": {"type": "object", "additionalProperties": False,
+                  "properties": {
+                      "bbox_2d": {"type": "array", "items": {"type": "number"},
+                                  "minItems": 4, "maxItems": 4},
+                      "label": {"type": "string"}},
+                  "required": ["bbox_2d", "label"]},
+    }}
+
+
+def validate_grounding(value):
+    """Check the native bbox_2d list shape; keep values as emitted (grid space)."""
+    if not isinstance(value, list):
+        raise ValueError("Grounding output must be a JSON list of {bbox_2d, label} objects")
+    grounded = []
+    for index, item in enumerate(value):
+        box = item.get("bbox_2d") if isinstance(item, dict) else None
+        label = item.get("label") if isinstance(item, dict) else None
+        if (not isinstance(box, list) or len(box) != 4
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box)):
+            raise ValueError(f"Grounding item {index}: bbox_2d must be [x1, y1, x2, y2] numbers")
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError(f"Grounding item {index}: label must be a nonblank string")
+        grounded.append({"bbox_2d": [float(v) for v in box], "label": label.strip()})
+    return grounded
+
+
+def grounding_to_points(grounded, page):
+    """Convert bbox_2d grid corners to [x, y, width, height] in top-left PDF points.
+
+    Grid values clamp to 0-1000; degenerate boxes (no positive area after clamping)
+    are dropped. The result carries the one-based page number.
+    """
+    width_pts, height_pts = page.size_pts
+    results = []
+    for item in grounded:
+        x1, y1, x2, y2 = (min(max(v, 0.0), 1000.0) for v in item["bbox_2d"])
+        if x2 <= x1 or y2 <= y1:
+            continue
+        results.append({"page": page.page, "label": item["label"],
+                        "bbox": [x1 / 1000 * width_pts, y1 / 1000 * height_pts,
+                                 (x2 - x1) / 1000 * width_pts, (y2 - y1) / 1000 * height_pts]})
+    return results
+
+
+def ground_page(model, pdf, page_number, cache_dir, *, client=None, dpi=None):
+    """Ground one page's form fields with the native bbox_2d list format.
+
+    Returns {page, label, bbox} entries in top-left PDF points. Per-page dispatch
+    keeps the model in its single-image grounding mode; each page caches
+    independently because the request embeds that page's raster.
+    """
+    from globalforms.rasterize import render_pdf
+    page = render_pdf(pdf, dpi=dpi, pages=[page_number])[0]
+    grounded = generate_cached(
+        model=model, name="grounding", contract=grounding_contract(),
+        content=[{"type": "input_image", "image_url": page.data_url()},
+                 {"type": "input_text", "text": "Ground every form field and answer area on this page."}],
+        validate=validate_grounding, cache_dir=cache_dir, client=client,
+    )
+    return grounding_to_points(grounded, page)
+
+
 @app.command()
 def predict(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None),
             rasterize: bool = typer.Option(False, "--rasterize", help=(
@@ -275,6 +356,34 @@ def complete(model: str, spec: Path, scenario: Path, cache_dir: Path | None = ty
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1)
     print(json.dumps(value))
+
+
+@app.command()
+def ground(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None),
+           page: int | None = typer.Option(None, "--page", help=(
+               "Ground only this one-based page (default: every page).")),
+           raster_dpi: float | None = typer.Option(None, "--raster-dpi", help=(
+               "Render at this resolution instead of the 1200 px longest-edge default. "
+               "Servers may clamp large images."))) -> None:
+    """Ground form fields per page in Qwen's native bbox_2d list format.
+
+    Prints one JSON list of {page, label, bbox} with bbox in top-left PDF points.
+    Per-page dispatch keeps the model in its single-image grounding mode; each
+    page caches independently. CACHE_DIR defaults to GLOBALFORMS_CACHE_DIR (env
+    or repo .env), else output/gateway/cache.
+    """
+    try:
+        from globalforms.rasterize import render_pdf
+        pdf_bytes = pdf.read_bytes()
+        numbers = [page] if page is not None else [p.page for p in render_pdf(pdf_bytes, dpi=raster_dpi)]
+        results = []
+        for number in numbers:
+            results.extend(ground_page(model, pdf_bytes, number, resolve_cache_dir(cache_dir),
+                                       dpi=raster_dpi))
+    except MissingCredentialsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
+    print(json.dumps(results))
 
 
 if __name__ == "__main__":

@@ -395,5 +395,66 @@ class RasterizeTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.output)
 
 
+class GroundingTests(unittest.TestCase):
+    """The native bbox_2d grounding path: grid corners in, PDF points out."""
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_ground_page_converts_grid_corners_to_points_and_caches(self):
+        pdf = (FIXTURE / "locker.pdf").read_bytes()
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            content = request["input"][0]["content"]
+            self.assertEqual([part["type"] for part in content], ["input_image", "input_text"])
+            self.assertEqual(request["instructions"], gateway.GROUNDING_INSTRUCTIONS)
+            # Native bbox_2d grid corners: top-left (100, 200), bottom-right (600, 500).
+            return [{"bbox_2d": [100, 200, 600, 500], "label": "Locker identifier"}]
+
+        with TemporaryDirectory() as temp, mock_gateway(handler) as client:
+            cache = Path(temp)
+            grounded = gateway.ground_page("test/mock", pdf, 1, cache, client=client)
+            # The locker page is 440x300 pt: 100->44, 200->60, span 500->220, span 300->90.
+            self.assertEqual(grounded, [{"page": 1, "label": "Locker identifier",
+                                         "bbox": [44.0, 60.0, 220.0, 90.0]}])
+            # Cache hit on replay: no second dispatch, identical result.
+            again = gateway.ground_page("test/mock", pdf, 1, cache)
+            self.assertEqual(again, grounded)
+            self.assertEqual(len(calls), 1)
+
+    @unittest.skipUnless(find_spec("pypdfium2"), "Install the raster extra to run rasterize tests")
+    def test_ground_page_clamps_grid_and_drops_degenerate_boxes(self):
+        from globalforms.rasterize import RenderedPage
+        page = RenderedPage(2, b"", (612.0, 792.0), (928, 1200))
+        grounded = gateway.grounding_to_points([
+            {"bbox_2d": [-50, 200, 1050, 500], "label": "overshoot clamps to the page"},
+            {"bbox_2d": [300, 400, 300, 600], "label": "zero width is dropped"},
+            {"bbox_2d": [500, 100, 700, 300], "label": "normal"},
+        ], page)
+        self.assertEqual([item["label"] for item in grounded],
+                         ["overshoot clamps to the page", "normal"])
+        self.assertEqual(grounded[0]["bbox"], [0.0, 158.4, 612.0, 237.6])
+        self.assertEqual(grounded[1]["bbox"], [306.0, 79.2, 122.4, 158.4])
+        for item in grounded:
+            x, y, w, h = item["bbox"]
+            self.assertGreaterEqual(x, 0.0)
+            self.assertLessEqual(x + w, 612.0 + 1e-9)
+            self.assertLessEqual(y + h, 792.0 + 1e-9)
+
+    def test_validate_grounding_rejects_malformed_items(self):
+        good = [{"bbox_2d": [0, 0, 100, 100], "label": "ok"}]
+        self.assertEqual(gateway.validate_grounding(good),
+                         [{"bbox_2d": [0.0, 0.0, 100.0, 100.0], "label": "ok"}])
+        for bad, pattern in (
+            ({"bbox_2d": [0, 0, 100]}, "must be a JSON list"),
+            ([{"bbox_2d": [0, 0, 100], "label": "x"}], "bbox_2d must be"),
+            ([{"bbox_2d": [0, 0, 100, 100], "label": " "}], "nonblank string"),
+            ([{"bbox_2d": [0, 0, True, 100], "label": "x"}], "bbox_2d must be"),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, pattern):
+                    gateway.validate_grounding(bad)
+
+
 if __name__ == "__main__":
     unittest.main()
