@@ -10,7 +10,7 @@ read_timeout_seconds = 900
 
 [models.gemini_png]
 provider = "google"
-model = "gemini-2.5-flash"
+model = "gemini-3.5-flash-lite"
 input = "image"
 coordinates = "box_2d"
 output = "schema"

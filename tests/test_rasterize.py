@@ -1,5 +1,6 @@
 """Rasterizer checks: crop-frame exactness, rotation guard, page selection, determinism."""
 
+from importlib.util import find_spec
 from pathlib import Path
 import struct
 import unittest
@@ -45,6 +46,7 @@ def png_size(png):
     return struct.unpack(">II", png[16:24])
 
 
+@unittest.skipUnless(find_spec("pypdfium2") and find_spec("PIL"), "Install the raster extra")
 class RasterizeTests(unittest.TestCase):
     def test_cropbox_frame_maps_drawn_rect_to_expected_points(self):
         (page,) = render_pdf(synthetic_pdf())

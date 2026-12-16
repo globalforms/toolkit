@@ -90,10 +90,10 @@ Use any model argument below with `predict`, `run`, the script or the CLI.
 
 | Model argument | Credential | Input | Coordinates | Output |
 | --- | --- | --- | --- | --- |
-| `google:gemini-2.5-flash` | `GOOGLE_API_KEY` | PDF | `box_2d` | schema |
+| `google:gemini-3.5-flash-lite` | `GOOGLE_API_KEY` | PDF | `box_2d` | schema |
 | `openai:gpt-4.1` | `OPENAI_API_KEY` | PDF | `points` | prompt |
 | `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` | PNG | `pixels` | prompt |
-| `vercel:google/gemini-2.5-flash` | `AI_GATEWAY_API_KEY` | PDF | `box_2d` | prompt |
+| `vercel:google/gemini-3.5-flash-lite` | `AI_GATEWAY_API_KEY` | PDF | `box_2d` | prompt |
 | `vercel:anthropic/claude-sonnet-4-6` | `AI_GATEWAY_API_KEY` | PNG | `pixels` | prompt |
 | `ollama:qwen3-vl:8b` | None by default | PNG | `normalized` | prompt |
 
@@ -102,7 +102,7 @@ to compare the original PDF with a PNG configuration. Running both makes two
 billable requests on a cold cache.
 
 ```sh
-python examples/prediction/predict.py google:gemini-2.5-flash
+python examples/prediction/predict.py google:gemini-3.5-flash-lite
 python examples/prediction/predict.py gemini_png --config examples/prediction/models.toml
 ```
 
@@ -258,7 +258,9 @@ globalforms predict fixtures/locker/locker.pdf --model local \
 
 Check the exit status before parsing stderr. On success stdout contains only
 the FormSpec. Stderr defaults to a readable summary. Use `--metrics json` for
-a JSON object or `--metrics off` for silence. Neither option disables files.
+a JSON object or `--metrics off` to hide the summary. In JSON mode, Python
+warnings appear as category names in the optional `warnings` array. Use readable
+mode to see full warning text. Neither option disables files.
 Redirection creates an additional copy and can truncate an existing file.
 
 A checkout using the default paths and caching enabled accumulates these files

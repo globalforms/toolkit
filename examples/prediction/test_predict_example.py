@@ -69,10 +69,10 @@ class PredictionExamples(unittest.TestCase):
             "local": ("chat", "image", "normalized", "prompt"),
             "lab:served-id": ("responses", "pdf", "points", "prompt"),
             "gemini_png": ("google", "image", "box_2d", "schema"),
-            "google:gemini-2.5-flash": ("google", "pdf", "box_2d", "schema"),
+            "google:gemini-3.5-flash-lite": ("google", "pdf", "box_2d", "schema"),
             "openai:gpt-4.1": ("responses", "pdf", "points", "prompt"),
             "anthropic:claude-sonnet-4-6": ("anthropic", "image", "pixels", "prompt"),
-            "vercel:google/gemini-2.5-flash": ("chat", "pdf", "box_2d", "prompt"),
+            "vercel:google/gemini-3.5-flash-lite": ("chat", "pdf", "box_2d", "prompt"),
         }.items():
             with self.subTest(model=model):
                 result = CliRunner().invoke(app, ["inspect", model, "--config", str(CONFIG)])
