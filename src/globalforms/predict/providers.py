@@ -6,7 +6,7 @@ import sys
 from typing import Literal
 
 import httpx
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, PositiveInt
 
 GATEWAY = "https://ai-gateway.vercel.sh/v1"
 PORTS = {"omlx": 8000, "ollama": 11434, "vllm": 8000, "sglang": 30000}
@@ -16,6 +16,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     base_url: AnyHttpUrl
     api_key_env: str | None = None
+    read_timeout_seconds: PositiveInt = 600
     protocol: Literal["chat", "responses"] = "chat"
     input: Literal["pdf", "image"] = "image"
     coordinates: Literal["normalized", "pixels", "points", "box_2d", "bbox_2d"] = "normalized"

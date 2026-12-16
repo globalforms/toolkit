@@ -36,8 +36,11 @@ def dispatch(deployment, request, metrics):
     url = str(settings.base_url).rstrip("/") + route
     headers = deployment.headers()
     start = perf_counter()
-    response = httpx.post(url, headers=headers, json=request, timeout=600, trust_env=False)
-    metrics["request_seconds"] = perf_counter() - start
+    timeout = httpx.Timeout(600, read=settings.read_timeout_seconds)
+    try:
+        response = httpx.post(url, headers=headers, json=request, timeout=timeout, trust_env=False)
+    finally:
+        metrics["request_seconds"] = perf_counter() - start
     response.raise_for_status()
     result = response.json()
     usage = result.get("usage") or {}
@@ -86,8 +89,8 @@ def run(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot"
     else:
         # Include the source PDF because identical rasters may have different physical dimensions.
         key = hashlib.sha256(data)
-        key.update(json.dumps([VERSION, deployment.provider, settings.model_dump(mode="json"), request],
-                              sort_keys=True).encode())
+        contract = settings.model_dump(mode="json", exclude={"read_timeout_seconds"})
+        key.update(json.dumps([VERSION, deployment.provider, contract, request], sort_keys=True).encode())
         path = cache_dir / (key.hexdigest() + ".json")
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with FileLock(str(path) + ".lock"):

@@ -101,6 +101,12 @@ provider = "omlx"
 model = "Qwen4-35B-A3B-oQ8e-mtp"
 profile = "qwen4-vl"
 
+[models.ollama_qwen]
+provider = "ollama"
+model = "qwen4:35b-a3b"
+coordinates = "bbox_2d"
+read_timeout_seconds = 900
+
 [providers.lab]
 base_url = "http://127.0.0.1:9000/v1"
 protocol = "responses"
@@ -112,6 +118,7 @@ Now use `--model local` or `--model lab:served-id`. Provider settings can be
 overridden per alias. The qwen4-vl profile requests normalized image coordinates
 and puts the schema in the prompt. It does not calibrate the model.
 
+- `read_timeout_seconds` controls how long to wait between response reads (default 600). A slow local model can exceed this before sending its first byte. Changing the timeout alone preserves cache hits.
 - `protocol` accepts `chat` or `responses`. This client sends PDFs only with Responses.
 - `input` accepts `image` or `pdf`. Rasterization uses a 1200 px longest edge and requires unrotated pages.
 - `output` accepts `schema` or `prompt`. Gateway selects schema mode when advertised. If the endpoint rejects dynamic JSON keys, use prompt mode. Every result passes the same local FormSpec validation.

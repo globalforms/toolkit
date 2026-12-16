@@ -359,3 +359,17 @@ class PredictionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "box_2d"):
             run(PDF, model=self.model["id"], config=self.config)
         self.assertEqual(self.post.call_count, 2)
+
+    def test_long_local_reads_and_cache(self):
+        self.chat()
+        self.config.write_text('[providers.ollama]\nread_timeout_seconds=900')
+        kwargs = dict(model="ollama:qwen4:35b-a3b", config=self.config)
+        run(PDF, **kwargs)
+        self.assertEqual(self.post.call_args.kwargs["timeout"].read, 900)
+        self.config.write_text("")
+        self.assertTrue(run(PDF, **kwargs).metrics["cache_hit"])
+        self.assertEqual(resolve(kwargs["model"], self.config).settings.read_timeout_seconds, 600)
+        self.config.write_text('[providers.ollama]\nread_timeout_seconds=0')
+        with self.assertRaises(ValueError):
+            run(PDF, **kwargs)
+        self.post.assert_called_once()
