@@ -73,14 +73,19 @@ The saved Track A prediction scores 100% geometry and joint-field F1. The recove
 
 ### Predict with a hosted or local model
 
-See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. Prediction uses Python 3.11+ and Pydantic AI. Export only the key for your chosen provider, such as `GOOGLE_API_KEY` for Gemini. Inspection runs offline. Hosted prediction sends the document to the selected service and can incur charges.
+With Python 3.11+, inspect the [sample configuration](examples/prediction/models.toml)
+offline. The second command needs a running Ollama server with the configured vision model.
 
 ```sh
-uv run --locked --extra predict globalforms inspect google:gemini-4-neon
-uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google:gemini-4-neon
+uv run --locked --extra predict globalforms inspect local --config examples/prediction/models.toml
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
+  --model local --config examples/prediction/models.toml
 ```
 
-The CLI saves each prediction, metrics and log under `output/runs/`. Identical requests reuse `output/cache/` by default. Use `--no-cache` for fresh inference.
+The CLI saves results under `output/runs/`. See the [Python example](examples/prediction/predict.py)
+and [prediction guide](docs/prediction.md) for hosted providers, credentials,
+cache controls, offline tests and benchmarking. Hosted requests send the document
+to the service and may incur charges.
 
 ### Complete a scenario
 
