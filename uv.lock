@@ -1055,6 +1055,13 @@ notebook = [
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "nbconvert" },
 ]
+predict = [
+    { name = "filelock" },
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "pypdfium2" },
+    { name = "tomli", marker = "python_full_version < '3.11'" },
+]
 raster = [
     { name = "pillow" },
     { name = "pypdfium2" },
@@ -1063,18 +1070,23 @@ raster = [
 [package.metadata]
 requires-dist = [
     { name = "filelock", marker = "extra == 'gateway'", specifier = ">=3.16,<4" },
+    { name = "filelock", marker = "extra == 'predict'", specifier = ">=3.16,<4" },
+    { name = "httpx", marker = "extra == 'predict'", specifier = ">=0.27,<1" },
     { name = "jupyterlab", marker = "extra == 'notebook'", specifier = ">=4,<5" },
     { name = "matplotlib", marker = "extra == 'notebook'", specifier = ">=3.8,<4" },
     { name = "nbconvert", marker = "extra == 'notebook'", specifier = ">=7,<8" },
     { name = "openai", marker = "extra == 'gateway'", specifier = ">=2,<3" },
+    { name = "pillow", marker = "extra == 'predict'", specifier = ">=10,<13" },
     { name = "pillow", marker = "extra == 'raster'", specifier = ">=10,<13" },
     { name = "platformdirs", specifier = ">=4,<5" },
     { name = "pydantic", specifier = ">=2.10,<3" },
+    { name = "pypdfium2", marker = "extra == 'predict'", specifier = ">=5,<6" },
     { name = "pypdfium2", marker = "extra == 'raster'", specifier = ">=5,<6" },
     { name = "python-dotenv", specifier = ">=1,<2" },
+    { name = "tomli", marker = "python_full_version < '3.11' and extra == 'predict'", specifier = ">=2" },
     { name = "typer", specifier = ">=0.16,<1" },
 ]
-provides-extras = ["gateway", "raster", "notebook"]
+provides-extras = ["predict", "gateway", "raster", "notebook"]
 
 [[package]]
 name = "h11"

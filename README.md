@@ -50,7 +50,7 @@ Run commands from the repository root unless a workflow says otherwise. The shar
 | Explore the fixture walkthrough | [Pilot notebook](pilot/notebooks/GlobalForms-metric-pilot.ipynb), [notebook review helpers](src/globalforms/notebook_review.py) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-metric-pilot.ipynb` |
 | Learn the competition tasks | [Teaching notebook](pilot/notebooks/GlobalForms-teaching.ipynb) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-teaching.ipynb` |
 | Validate a saved pilot-2 FormSpec | [Shared model](src/globalforms/spec.py), [contract CLI](examples/vercel-gateway/contract.py) | `uv run --locked python examples/vercel-gateway/contract.py validate < prediction.json` |
-| Predict a FormSpec and score Track A | [Gateway CLI](examples/vercel-gateway/gateway.py), [Track A scorer](src/globalforms/metrics/track_a.py) | [Prediction command](#generate-with-gateway) or [offline practice score](#score-bundled-submissions-offline). |
+| Predict a FormSpec and score Track A | [Prediction guide](docs/prediction.md), [Track A scorer](src/globalforms/metrics/track_a.py) | [Prediction command](#predict-with-a-hosted-or-local-model) or [offline practice score](#score-bundled-submissions-offline). |
 | Complete a scenario and score Track B | [Gateway CLI](examples/vercel-gateway/gateway.py), [Track B scorer](src/globalforms/metrics/track_b.py) | [Completion command](#generate-with-gateway) or [offline practice score](#score-bundled-submissions-offline). |
 | Annotate and review a form | [Annotation editor source in draft PR #22](https://github.com/globalforms/toolkit/pull/22/files) | [Build and launch the draft editor](#run-the-draft-annotation-editor). |
 | Review proposed translations | [Translation harness design](apps/annotation/translation/README.md) | Planned. |
@@ -70,6 +70,15 @@ uv run --locked python examples/vercel-gateway/score_completion.py \
 ```
 
 The saved Track A prediction scores 100% geometry and joint-field F1. The recovered-spec Track B submission scores 2/2.
+
+### Predict with a hosted or local model
+
+See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. For hosted inference, create a [Gateway key](https://vercel.com/docs/ai-gateway/authentication-and-byok) and export `AI_GATEWAY_API_KEY`. Inspection is free of inference charges. Prediction sends the PDF to the hosted service and can incur charges.
+
+```sh
+uv run --locked --extra predict globalforms inspect openai/gpt-5.4
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model openai/gpt-5.4 > prediction.json
+```
 
 ### Generate with Gateway
 

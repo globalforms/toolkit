@@ -1,5 +1,7 @@
 # Track A and Track B starters with Vercel AI Gateway
 
+For Track A with automatic PDF or image selection, see the [one-shot prediction guide](../../docs/prediction.md). The example below uses a fixed PDF contract.
+
 From the repository root, run `uv sync --locked --extra gateway`. Run the following
 commands from this directory with that Python environment activated. See
 `python gateway.py --help` and `python contract.py --help` for the CLI commands. Run the offline Gateway tests with
