@@ -96,6 +96,22 @@ uv sync --locked --extra gateway --extra raster
 python gateway.py ground "$MODEL_ID" "$form.pdf" > "$out/grounding.json"
 ```
 
+### Consolidate grounded regions into a FormSpec
+
+`consolidate` takes a grounding JSON and asks the model only for the semantic
+layer: field grouping, types (`text`/`date`/`choice`), option-to-region maps,
+sections and evidence references, keyed by the grounded region ids. The boxes
+themselves never round-trip through the model -- regions are assembled
+deterministically from the grounding file and validated against the pilot-2
+schema, so a misplaced or invented coordinate cannot enter a submission. The
+cache stores the model's raw semantics; replay re-assembles without
+double-applying.
+
+```sh
+python gateway.py consolidate "$MODEL_ID" "$out/grounding.json" > "$out/spec.json"
+python contract.py validate < "$out/spec.json"
+```
+
 When no usable credential is found, the CLI prints this guidance to stderr and exits 1.
 
 ```sh

@@ -13,6 +13,7 @@ from filelock import FileLock
 import typer
 
 from contract import completion_contract, prediction_contract, validate_completion, validate_prediction
+from globalforms import PredictFormSpec
 
 app = typer.Typer(help=__doc__, add_completion=False)
 GATEWAY_URL = "https://ai-gateway.vercel.sh/v1"
@@ -304,6 +305,108 @@ def ground_page(model, pdf, page_number, cache_dir, *, client=None, dpi=None):
     return grounding_to_points(grounded, page)
 
 
+CONSOLIDATION_INSTRUCTIONS = (
+    "You are given the grounded regions of a blank form: a JSON list of {id, label, page}. "
+    "The boxes are already fixed; do not invent, move or re-describe coordinates. "
+    "Produce the semantic layer of a pilot-2 FormSpec: "
+    "- group regions into fields; each field owns one or more region ids;\n"
+    "- for a choice field set type to \"choice\" and map each option caption to exactly one "
+    "region id it owns via \"optionRegions\";\n"
+    "- otherwise set type to \"text\" or \"date\" and list the owned region ids;\n"
+    "- \"label\" is the printed field label; \"section\" is a section id or null; \"role\" a role or null;\n"
+    "- \"evidenceIds\" may list grounded region ids that serve as printed-label evidence;\n"
+    "- \"sections\" lists each section with an \"id\" and its printed \"title\". "
+    "Return JSON only."
+)
+
+
+def consolidation_contract():
+    """Schema for the semantics-only consolidation layer (coordinates never round-trip)."""
+    return {"prompt": CONSOLIDATION_INSTRUCTIONS, "schema": {
+        "type": "object", "additionalProperties": False,
+        "required": ["sections", "fields"],
+        "properties": {
+            "sections": {"type": "array", "items": {
+                "type": "object", "additionalProperties": False, "required": ["id", "title"],
+                "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}},
+            "fields": {"type": "array", "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["id", "label", "type", "regionIds"],
+                "properties": {
+                    "id": {"type": "string"}, "label": {"type": "string"},
+                    "type": {"enum": ["text", "date", "choice"]},
+                    "regionIds": {"type": "array", "items": {"type": "string"}},
+                    "optionRegions": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "evidenceIds": {"type": "array", "items": {"type": "string"}},
+                    "section": {"type": ["string", "null"]},
+                    "role": {"type": ["string", "null"]},
+                }}},
+        },
+    }}
+
+
+def assemble_form_spec(grounded, semantics):
+    """Assemble a pilot-2 FormSpec: boxes come from grounding, semantics from the model.
+
+    Grounded entries gain deterministic ids g1..gN in input order. Choice fields take
+    their regions from optionRegions; the FormSpec validators catch unknown references
+    and multiply owned regions.
+    """
+    by_id = {f"g{i}": entry for i, entry in enumerate(grounded, start=1)}
+    regions = {rid: {"page": e["page"], "bbox": e["bbox"]} for rid, e in by_id.items()}
+    evidence, fields, sections = {}, {}, {}
+    for section in semantics.get("sections", []):
+        sections[section["id"]] = {"title": section["title"], "evidenceIds": []}
+    for field in semantics.get("fields", []):
+        field_id = field["id"]
+        if field["type"] == "choice":
+            options = {str(k): str(v) for k, v in (field.get("optionRegions") or {}).items()}
+            region_ids = list(options.values())
+        else:
+            options = {}
+            region_ids = [str(r) for r in field.get("regionIds", [])]
+        unknown = [r for r in region_ids if r not in by_id]
+        unknown += [v for v in options.values() if v not in by_id]
+        unknown += [str(e) for e in field.get("evidenceIds", []) if str(e) not in by_id]
+        if unknown:
+            raise ValueError(f"Field {field_id!r} references unknown grounded regions: {unknown}")
+        for evidence_id in (str(e) for e in field.get("evidenceIds", [])):
+            entry = by_id[evidence_id]
+            evidence[evidence_id] = {"page": entry["page"], "bbox": entry["bbox"]}
+        fields[field_id] = {
+            "label": field["label"], "section": field.get("section"), "role": field.get("role"),
+            "evidenceIds": [str(e) for e in field.get("evidenceIds", [])],
+            "regions": region_ids, "type": field["type"], "options": options,
+        }
+    spec = PredictFormSpec.model_validate({
+        "schemaVersion": "pilot-2", "fields": fields, "sections": sections,
+        "regions": regions, "evidence": evidence, "rules": [], "validations": []})
+    return spec.model_dump(mode="json", exclude_unset=True)
+
+
+def validate_semantics(value):
+    """Shape check for the consolidation layer; assembly happens after caching so the
+    cache stores the model's raw semantics and replay re-assembles without double-applying."""
+    if (not isinstance(value, dict)
+            or not isinstance(value.get("fields"), list)
+            or not isinstance(value.get("sections"), list)):
+        raise ValueError("Consolidation output must be an object with 'fields' and 'sections' lists")
+    return value
+
+
+def consolidate_form_spec(model, grounded, cache_dir, *, client=None):
+    """Assemble a pilot-2 FormSpec from grounded regions; the model adds semantics only."""
+    listing = [{"id": f"g{i}", "label": e["label"], "page": e["page"]}
+               for i, e in enumerate(grounded, start=1)]
+    semantics = generate_cached(
+        model=model, name="consolidation", contract=consolidation_contract(),
+        content=[{"type": "input_text", "text": json.dumps(listing, ensure_ascii=False)}],
+        validate=validate_semantics,
+        cache_dir=cache_dir, client=client,
+    )
+    return assemble_form_spec(grounded, semantics)
+
+
 @app.command()
 def predict(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None),
             rasterize: bool = typer.Option(False, "--rasterize", help=(
@@ -384,6 +487,23 @@ def ground(model: str, pdf: Path, cache_dir: Path | None = typer.Argument(None),
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1)
     print(json.dumps(results))
+
+
+@app.command()
+def consolidate(model: str, grounding: Path, cache_dir: Path | None = typer.Argument(None)) -> None:
+    """Assemble a pilot-2 FormSpec from a grounding JSON; boxes come from grounding only.
+
+    The model supplies semantics (field grouping, types, options, sections) keyed by the
+    grounded region ids; coordinates never round-trip through the model. CACHE_DIR defaults
+    to GLOBALFORMS_CACHE_DIR (env or repo .env), else output/gateway/cache.
+    """
+    try:
+        value = consolidate_form_spec(model, json.loads(grounding.read_text(encoding="utf-8")),
+                                      resolve_cache_dir(cache_dir))
+    except MissingCredentialsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
+    print(json.dumps(value))
 
 
 if __name__ == "__main__":

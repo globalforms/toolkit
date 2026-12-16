@@ -456,5 +456,73 @@ class GroundingTests(unittest.TestCase):
                     gateway.validate_grounding(bad)
 
 
+class ConsolidationTests(unittest.TestCase):
+    """The consolidation step: boxes come from grounding, semantics from the model."""
+
+    GROUNDED = [
+        {"page": 1, "label": "1. Nombre del empleador", "bbox": [32.0, 83.0, 412.0, 26.0]},
+        {"page": 1, "label": "Masculino", "bbox": [364.0, 198.0, 38.0, 7.0]},
+        {"page": 1, "label": "Femenino", "bbox": [408.0, 198.0, 36.0, 7.0]},
+    ]
+
+    def test_assembly_keeps_grounded_boxes_and_validates(self):
+        semantics = {
+            "sections": [{"id": "s1", "title": "PARA EL EMPLEADO"}],
+            "fields": [
+                {"id": "f1", "label": "Nombre del empleador", "type": "text",
+                 "regionIds": ["g1"], "evidenceIds": [], "section": "s1", "role": None},
+                {"id": "f2", "label": "Sexo del paciente", "type": "choice", "section": "s1",
+                 "optionRegions": {"Masculino": "g2", "Femenino": "g3"}, "evidenceIds": []},
+            ],
+        }
+        spec = gateway.assemble_form_spec(self.GROUNDED, semantics)
+        self.assertEqual(spec["regions"]["g1"]["bbox"], [32.0, 83.0, 412.0, 26.0])
+        self.assertEqual(spec["fields"]["f2"]["options"], {"Masculino": "g2", "Femenino": "g3"})
+        self.assertEqual(sorted(spec["fields"]["f2"]["regions"]), ["g2", "g3"])
+        self.assertEqual(spec["sections"]["s1"]["title"], "PARA EL EMPLEADO")
+        self.assertEqual(spec["fields"]["f1"]["section"], "s1")
+
+    def test_unknown_and_multiply_owned_regions_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "'fields' and 'sections' lists"):
+            gateway.validate_semantics({"fields": "nope"})
+        with self.assertRaisesRegex(ValueError, "unknown grounded regions"):
+            gateway.assemble_form_spec(
+                self.GROUNDED,
+                {"sections": [], "fields": [{"id": "f1", "label": "x", "type": "text",
+                                             "regionIds": ["g9"]}]})
+        with self.assertRaisesRegex(ValidationError, "multiply owned region"):
+            gateway.assemble_form_spec(
+                self.GROUNDED,
+                {"sections": [], "fields": [
+                    {"id": "f1", "label": "x", "type": "text", "regionIds": ["g1"]},
+                    {"id": "f2", "label": "y", "type": "text", "regionIds": ["g1"]}]})
+
+    def test_consolidate_form_spec_sends_listing_and_caches(self):
+        semantics = {
+            "sections": [{"id": "s1", "title": "PARA EL EMPLEADO"}],
+            "fields": [{"id": "f1", "label": "Nombre del empleador", "type": "text",
+                        "regionIds": ["g1"], "evidenceIds": ["g1"], "section": "s1", "role": None}],
+        }
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            content, = request["input"][0]["content"]
+            self.assertEqual(content["type"], "input_text")
+            listing = json.loads(content["text"])
+            self.assertEqual([item["id"] for item in listing], ["g1", "g2", "g3"])
+            self.assertEqual(request["instructions"], gateway.CONSOLIDATION_INSTRUCTIONS)
+            return semantics
+
+        with TemporaryDirectory() as temp, mock_gateway(handler) as client:
+            cache = Path(temp)
+            spec = gateway.consolidate_form_spec("test/mock", self.GROUNDED, cache, client=client)
+            self.assertEqual(spec["regions"]["g3"]["bbox"], [408.0, 198.0, 36.0, 7.0])
+            self.assertEqual(spec["fields"]["f1"]["evidenceIds"], ["g1"])
+            self.assertEqual(spec["evidence"]["g1"]["bbox"], [32.0, 83.0, 412.0, 26.0])
+            self.assertEqual(gateway.consolidate_form_spec("test/mock", self.GROUNDED, cache), spec)
+            self.assertEqual(len(calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
