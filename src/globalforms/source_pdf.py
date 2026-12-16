@@ -23,12 +23,18 @@ AETNA_PDF_URL = (
 AETNA_PDF_SHA256 = "4db1ae400b793177ae4a95c5af57bb4a3f88ad7bbd54490f591cdc81de19390a"
 
 
-def pdf_cache_root(cache_dir: Path | None = None) -> Path:
+def cache_root(cache_dir=None, *, checkout: Path | None = None) -> Path:
     if cache_dir is not None:
-        return Path(cache_dir).expanduser() / "pdfs"
-    override = os.environ.get("GLOBALFORMS_CACHE_DIR") or dotenv_values(".env").get("GLOBALFORMS_CACHE_DIR")
-    root = Path(override).expanduser().resolve() if override else user_cache_path("globalforms", appauthor=False)
-    return root / "pdfs"
+        return Path(cache_dir).expanduser()
+    base = checkout or Path.cwd()
+    override = os.environ.get("GLOBALFORMS_CACHE_DIR") or dotenv_values(base / ".env").get("GLOBALFORMS_CACHE_DIR")
+    if override:
+        return (base / Path(override).expanduser()).resolve()
+    return checkout / "output/cache" if checkout else user_cache_path("globalforms", appauthor=False)
+
+
+def pdf_cache_root(cache_dir: Path | None = None) -> Path:
+    return cache_root(cache_dir) / "pdfs"
 
 
 def cached_pdf_path(digest: str, cache_dir: Path | None = None) -> Path:

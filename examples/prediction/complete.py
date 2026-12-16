@@ -4,7 +4,7 @@ from pathlib import Path
 
 import typer
 
-from globalforms.predict.api import cached_result
+from globalforms.predict.cache import atomic_write, locked_result
 from globalforms.predict.documents import make_request
 from globalforms.predict.providers import resolve
 from globalforms.predict.transport import dispatch
@@ -20,10 +20,18 @@ def predict_completion(model, spec, scenario, cache_dir):
     def validate(value):
         return validate_completion(spec["fields"], value)
 
-    def generate():
-        return validate(dispatch(deployment, request, {}))
-
-    return cached_result(cache_dir, deployment, request, generate, validate, {}, guard_attempt=True)
+    with locked_result(cache_dir, deployment, request) as path:
+        if path.exists():
+            return validate(json.loads(path.read_bytes()))
+        attempt = path.with_suffix(".attempt")
+        if attempt.exists():
+            raise RuntimeError(f"Previous dispatch has no usable result. Inspect {attempt} before retrying.")
+        deployment.api_key()
+        attempt.touch(mode=0o600, exist_ok=False)
+        result = validate(dispatch(deployment, request, {}))
+        atomic_write(path, json.dumps(result, allow_nan=False).encode())
+        attempt.unlink()
+        return result
 
 
 def complete(model: str, spec: Path, scenario: Path, cache_dir: Path) -> None:

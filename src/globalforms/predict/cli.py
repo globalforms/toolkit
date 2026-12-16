@@ -1,13 +1,13 @@
 import json
-from enum import Enum
+from enum import StrEnum
 from time import perf_counter
 from pathlib import Path
 from typing import Optional
 
-import httpx
 import typer
 
 from .api import run
+from .options import Strategy
 from .providers import resolve
 from .paths import new_run_dir
 
@@ -19,14 +19,14 @@ def inspect(model: str, config: Optional[Path] = None):
     """Show the selected contract and published rates without sending a document."""
     try:
         deployment = resolve(model, config)
-    except (ValueError, KeyError, OSError, httpx.HTTPError) as exc:
+    except (ValueError, KeyError, OSError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(json.dumps(dict(provider=deployment.provider, model=deployment.model,
                                settings=deployment.settings.model_dump(mode="json"),
                                pricing=deployment.pricing), indent=2))
 
 
-class MetricsMode(str, Enum):
+class MetricsMode(StrEnum):
     readable = "readable"
     json = "json"
     off = "off"
@@ -62,9 +62,20 @@ def format_metrics(values):
     return "\n".join(f"{key:<13}{value}" for key, value in rows)
 
 
+def save_run(folder, values, spec=None):
+    if spec is None:
+        summary = f"Prediction failed ({values['error']}) after {values['total_seconds']:.2f} s"
+    else:
+        summary = format_metrics(values)
+        (folder / "prediction.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    (folder / "metrics.json").write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
+    (folder / "run.log").write_text(summary + "\n", encoding="utf-8")
+    return summary
+
+
 @app.command()
 def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optional[Path] = None,
-            strategy: str = "one-shot",
+            strategy: Strategy = Strategy.ONE_SHOT,
             cache_dir: Optional[Path] = typer.Option(None, help="Cache root (default: toolkit/output/cache)."),
             no_cache: bool = typer.Option(False, "--no-cache", help="Skip prediction cache reads and writes."),
             output_dir: Optional[Path] = typer.Option(None, help="Parent for run folders (default: toolkit/output/runs)."),
@@ -79,24 +90,17 @@ def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optiona
         raise typer.Exit(1) from exc
     values = {"model": model, "strategy": strategy, "run_dir": str(folder)}
 
-    def save_metrics(summary):
-        (folder / "metrics.json").write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
-        (folder / "run.log").write_text(summary + "\n", encoding="utf-8")
-
     try:
         result = run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
                      refresh_pdf=refresh_pdf, cache=not no_cache, _metrics=values)
-    except (ValueError, KeyError, OSError, httpx.HTTPError, NotImplementedError) as exc:
+    except (ValueError, KeyError, OSError, NotImplementedError) as exc:
         # Keep raw inputs, provider responses and signed URLs out of durable error logs.
         values.update(status="failed", error=type(exc).__name__, total_seconds=perf_counter() - start)
-        summary = f"Prediction failed ({type(exc).__name__}) after {values['total_seconds']:.2f} s"
-        save_metrics(summary)
+        save_run(folder, values)
         typer.echo(f"{exc}\nRun folder   {folder}", err=True)
         raise typer.Exit(1) from exc
     values["status"] = "completed"
-    summary = format_metrics(values)
-    (folder / "prediction.json").write_text(json.dumps(result.spec, indent=2) + "\n", encoding="utf-8")
-    save_metrics(summary)
+    summary = save_run(folder, values, result.spec)
     if metrics != MetricsMode.off:
         typer.echo(json.dumps(values) if metrics == MetricsMode.json else summary, err=True)
     typer.echo(json.dumps(result.spec))

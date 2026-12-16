@@ -3,41 +3,30 @@ from email.message import Message
 from hashlib import sha256
 import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from urllib.parse import unquote, urldefrag, urlsplit
 
 from filelock import FileLock
-import httpx
+import httpx2
 
 from globalforms.source_pdf import cached_pdf_path, pdf_cache_root
 
+from .cache import atomic_write
+
 MAX_DOWNLOAD = 100 * 1024 * 1024
-
-
-def _publish(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle = NamedTemporaryFile(dir=path.parent, delete=False)
-    pending = Path(handle.name)
-    try:
-        with handle:
-            handle.write(data)
-        pending.replace(path)
-    finally:
-        pending.unlink(missing_ok=True)
 
 
 def _download(url):
     data = bytearray()
     try:
-        with httpx.stream("GET", url, follow_redirects=True, timeout=30) as response:
+        with httpx2.stream("GET", url, follow_redirects=True, timeout=30) as response:
             response.raise_for_status()
             for chunk in response.iter_bytes():
                 if len(data) + len(chunk) > MAX_DOWNLOAD:
                     raise ValueError("PDF download exceeds 100 MiB")
                 data.extend(chunk)
-    except httpx.HTTPStatusError as exc:
+    except httpx2.HTTPStatusError as exc:
         raise ValueError(f"PDF download failed (HTTP {exc.response.status_code})") from None
-    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+    except (httpx2.HTTPError, httpx2.InvalidURL) as exc:
         raise ValueError(f"PDF download failed ({type(exc).__name__})") from None
     if b"%PDF-" not in data[:1024]:
         raise ValueError("Downloaded file has no PDF header")
@@ -59,7 +48,7 @@ def _record_source(path, url, filename, size):
             info = json.loads(manifest.read_bytes())
         if entry not in info["sources"]:
             info["sources"].append(entry)
-            _publish(manifest, (json.dumps(info, indent=2) + "\n").encode())
+            atomic_write(manifest, (json.dumps(info, indent=2) + "\n").encode())
 
 
 def read_source(source, cache_dir, refresh):
@@ -86,7 +75,7 @@ def read_source(source, cache_dir, refresh):
         digest = sha256(data).hexdigest()
         path = cached_pdf_path(digest, cache_dir)
         if not path.exists() or sha256(path.read_bytes()).hexdigest() != digest:
-            _publish(path, data)
+            atomic_write(path, data)
         _record_source(path, url, filename, len(data))
-        _publish(index, digest.encode("ascii"))
+        atomic_write(index, digest.encode("ascii"))
         return data, False

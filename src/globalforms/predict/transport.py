@@ -7,11 +7,12 @@ from time import perf_counter
 import httpx2
 from pydantic_ai.direct import model_request
 from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, UserError
-from pydantic_ai.messages import ModelRequest, SystemPromptPart, UserPromptPart
+from pydantic_ai.messages import BinaryContent, ModelRequest, SystemPromptPart, UserPromptPart
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.output import OutputObjectDefinition
 
-from .documents import Request
+from .documents import Attachment, Request
+from .options import Protocol
 from .providers import Deployment
 
 
@@ -46,7 +47,7 @@ def build_model(deployment: Deployment, client: httpx2.AsyncClient):
     sdk = AsyncOpenAI(api_key=key or "local", base_url=url, max_retries=0, http_client=client)
     provider_cls = VercelProvider if deployment.provider == "vercel" else OpenAIProvider
     provider = provider_cls(openai_client=sdk)
-    if deployment.settings.protocol == "responses":
+    if deployment.settings.protocol == Protocol.RESPONSES:
         return OpenAIResponsesModel(name, provider=provider, settings={"openai_store": False})
     return OpenAIChatModel(name, provider=provider)
 
@@ -63,7 +64,11 @@ async def send(deployment, request, metrics):
     async with httpx2.AsyncClient(timeout=timeout, trust_env=False,
                                  event_hooks={"request": [restrict_auth]}) as client:
         model = build_model(deployment, client)
-        message = ModelRequest(parts=[SystemPromptPart(request.prompt), UserPromptPart(request.content)])
+        content = [
+            BinaryContent(data=part.data, media_type=part.media_type) if isinstance(part, Attachment) else part
+            for part in request.content
+        ]
+        message = ModelRequest(parts=[SystemPromptPart(request.prompt), UserPromptPart(content)])
         params = None
         if request.schema is not None:
             output = OutputObjectDefinition(json_schema=request.schema)

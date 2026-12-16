@@ -1171,7 +1171,6 @@ notebook = [
 predict = [
     { name = "filelock" },
     { name = "genai-prices", marker = "python_full_version >= '3.11'" },
-    { name = "httpx" },
     { name = "httpx2", marker = "python_full_version >= '3.11'" },
     { name = "pillow" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "google", "openai"], marker = "python_full_version >= '3.11'" },
@@ -1186,7 +1185,6 @@ raster = [
 requires-dist = [
     { name = "filelock", marker = "extra == 'predict'", specifier = ">=3.16,<4" },
     { name = "genai-prices", marker = "python_full_version >= '3.11' and extra == 'predict'", specifier = ">=0.3,<1" },
-    { name = "httpx", marker = "extra == 'predict'", specifier = ">=0.27,<1" },
     { name = "httpx2", marker = "python_full_version >= '3.11' and extra == 'predict'", specifier = ">=2.18,<3" },
     { name = "jupyterlab", marker = "extra == 'notebook'", specifier = ">=4,<5" },
     { name = "matplotlib", marker = "extra == 'notebook'", specifier = ">=3.8,<4" },

@@ -1,30 +1,19 @@
 """Stable paths for editable checkouts and installed wheels."""
-import os
 from pathlib import Path
 import re
 from datetime import datetime, timezone
 from tempfile import mkdtemp
 
-from dotenv import dotenv_values
-from platformdirs import user_cache_path, user_data_path
+from platformdirs import user_data_path
+
+from globalforms.source_pdf import cache_root as resolve_cache_root
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKOUT = ROOT if (ROOT / "pyproject.toml").is_file() and (ROOT / "src/globalforms").is_dir() else None
 
 
 def cache_root(cache_dir=None):
-    if cache_dir is not None:
-        return Path(cache_dir).expanduser()
-    override = os.getenv("GLOBALFORMS_CACHE_DIR")
-    if not override:
-        env = (CHECKOUT or Path.cwd()) / ".env"
-        override = dotenv_values(env).get("GLOBALFORMS_CACHE_DIR")
-    if override:
-        path = Path(override).expanduser()
-        return (CHECKOUT or Path.cwd()) / path
-    if CHECKOUT:
-        return CHECKOUT / "output/cache"
-    return user_cache_path("globalforms", appauthor=False)
+    return resolve_cache_root(cache_dir, checkout=CHECKOUT)
 
 
 def new_run_dir(model, output_dir=None):

@@ -10,10 +10,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-if any(find_spec(name) is None for name in ("pydantic_ai", "httpx", "filelock", "pypdfium2", "PIL")):
+if any(find_spec(name) is None for name in ("pydantic_ai", "httpx2", "filelock", "pypdfium2", "PIL")):
     raise unittest.SkipTest("Install the predict extra")
 
-import httpx
 import httpx2
 from typer.testing import CliRunner
 
@@ -36,7 +35,7 @@ class PredictionTests(unittest.TestCase):
         self.config.write_text("")
         self.spec = json.loads((FIXTURE / "reference.json").read_bytes())
         self.post = Mock()
-        self.get = self.enter_patch(patch("httpx.get", side_effect=AssertionError))
+        self.get = self.enter_patch(patch("httpx2.get", side_effect=AssertionError))
 
         async def respond(transport, request):
             return self.post(str(request.url), headers=request.headers, json=json.loads(request.content),
@@ -62,6 +61,56 @@ class PredictionTests(unittest.TestCase):
             "candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps(spec)}]},
                             "finishReason": "STOP"}],
             "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 2}})
+
+    def test_pdf_points_reject_invalid_geometry_before_caching(self):
+        for change, message in [({"page": 999}, "unknown page"), ({"bbox": [9999, 0, 10, 10]}, "outside page")]:
+            with self.subTest(change=change):
+                self.spec["regions"]["locker_box"] = {"page": 1, "bbox": [1, 1, 10, 10], **change}
+                self.chat()
+                with self.assertRaisesRegex(ValueError, message):
+                    run(PDF, model="vercel:test/vlm", config=self.config, cache_dir=self.root)
+                self.assertFalse(list(self.root.glob("*.json")))
+
+    def test_cached_geometry_is_checked_without_redispatch(self):
+        self.chat()
+        options = dict(model="vercel:test/vlm", config=self.config, cache_dir=self.root)
+        run(PDF, **options)
+        path, = self.root.glob("*.json")
+        self.spec["regions"]["locker_box"]["page"] = 999
+        path.write_text(json.dumps(self.spec))
+        with self.assertRaisesRegex(ValueError, "unknown page"):
+            run(PDF, **options)
+        self.post.assert_called_once()
+
+    def test_malformed_pdf_records_sanitized_failure_before_dispatch(self):
+        broken = self.root / "private.pdf"
+        broken.write_bytes(b"%PDF-broken-private")
+        for model in ("google:gemini-test", "ollama:test", "vercel:test/vlm"):
+            with self.subTest(model=model):
+                runs = self.root / model.split(":")[0]
+                result = CliRunner().invoke(app, ["predict", str(broken), "--model", model,
+                                                  "--config", str(self.config), "--output-dir", str(runs)])
+                self.assertEqual(result.exit_code, 1)
+                self.assertIn("Could not read PDF", result.stderr)
+                folder, = runs.iterdir()
+                self.assertFalse((folder / "prediction.json").exists())
+                metrics = (folder / "metrics.json").read_text()
+                log = (folder / "run.log").read_text()
+                self.assertEqual(json.loads(metrics)["status"], "failed")
+                self.assertIn("failed", log)
+                self.assertNotIn("private.pdf", metrics + log)
+                self.assertNotIn("%PDF-broken-private", metrics + log)
+        self.post.assert_not_called()
+
+    def test_configuration_enums_round_trip(self):
+        from globalforms.predict.options import Coordinates, InputMode, OutputMode, Protocol
+        self.config.write_text('[models.test]\nprovider="ollama"\nmodel="local"\nprofile="qwen4-vl"\nprotocol="responses"')
+        settings = resolve("test", self.config).settings
+        self.assertIs(settings.protocol, Protocol.RESPONSES)
+        self.assertIs(settings.input, InputMode.IMAGE)
+        self.assertIs(settings.output, OutputMode.PROMPT)
+        self.assertIs(settings.coordinates, Coordinates.NORMALIZED)
+        self.assertEqual(settings.model_dump(mode="json")["protocol"], "responses")
 
     def test_vercel_is_optional(self):
         self.chat()
@@ -246,8 +295,8 @@ class PredictionTests(unittest.TestCase):
         args = ["predict", url, "--model", "ollama:test", "--config", str(self.config),
                 "--metrics", "json", "--cache-dir", str(self.root)]
         def pdf_response(*args, **kwargs):
-            return nullcontext(httpx.Response(200, content=data, request=httpx.Request("GET", url)))
-        with patch("httpx.stream", side_effect=pdf_response) as download:
+            return nullcontext(httpx2.Response(200, content=data, request=httpx2.Request("GET", url)))
+        with patch("httpx2.stream", side_effect=pdf_response) as download:
             for extra, hit in [([], False), ([], True), (["--refresh-pdf"], False)]:
                 result = CliRunner().invoke(app, args + extra)
                 self.assertEqual(0, result.exit_code, result.output)
@@ -266,8 +315,8 @@ class PredictionTests(unittest.TestCase):
 
     def test_reject_non_pdf_without_generation(self):
         url = "https://example.org/not-a-form"
-        html = httpx.Response(200, content=b"<html>", request=httpx.Request("GET", url))
-        with patch("httpx.stream", return_value=nullcontext(html)):
+        html = httpx2.Response(200, content=b"<html>", request=httpx2.Request("GET", url))
+        with patch("httpx2.stream", return_value=nullcontext(html)):
             with self.assertRaisesRegex(ValueError, "PDF header"):
                 run(url, model="omlx:test", config=self.config, cache_dir=self.root)
         self.post.assert_not_called()
@@ -276,9 +325,9 @@ class PredictionTests(unittest.TestCase):
     def test_url_prediction_bypass_keeps_pdf_cache(self):
         self.chat()
         url = "https://example.org/form"
-        response = httpx.Response(200, content=PDF.read_bytes(), request=httpx.Request("GET", url))
+        response = httpx2.Response(200, content=PDF.read_bytes(), request=httpx2.Request("GET", url))
         with patch.dict("os.environ", {"GLOBALFORMS_CACHE_DIR": str(self.root)}), \
-                patch("httpx.stream", return_value=nullcontext(response)) as download:
+                patch("httpx2.stream", return_value=nullcontext(response)) as download:
             for source in (url, url + "#page=2"):
                 result = run(source, model="omlx:test", config=self.config, cache=False)
                 self.assertFalse(result.metrics["cache_hit"])
@@ -321,9 +370,9 @@ class PredictionTests(unittest.TestCase):
         self.chat()
         for url, header in [("https://user:pw@example.org/form?token=secret-sentinel#page=1", 'attachment; filename="One.pdf"'),
                             ("https://example.org/Form%20Two.pdf", "")]:
-            response = httpx.Response(200, content=PDF.read_bytes(), request=httpx.Request("GET", url),
+            response = httpx2.Response(200, content=PDF.read_bytes(), request=httpx2.Request("GET", url),
                                       headers={"Content-Disposition": header})
-            with patch("httpx.stream", return_value=nullcontext(response)):
+            with patch("httpx2.stream", return_value=nullcontext(response)):
                 run(url, model="ollama:qwen", config=self.config)
         digest = sha256(PDF.read_bytes()).hexdigest()
         folder = self.root / "output/cache/pdfs" / digest
