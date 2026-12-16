@@ -17,7 +17,7 @@ import httpx2
 from typer.testing import CliRunner
 
 from globalforms.predict import predict, run
-from globalforms.predict.cli import app
+from globalforms.cli import app
 from globalforms.predict.providers import resolve
 from globalforms.rasterize import render_pdf
 
@@ -30,7 +30,7 @@ class PredictionTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.enter_patch(patch("globalforms.predict.paths.CHECKOUT", self.root))
+        self.enter_patch(patch("globalforms.paths.CHECKOUT", self.root))
         self.config = self.root / "config.toml"
         self.config.write_text("")
         self.spec = json.loads((FIXTURE / "reference.json").read_bytes())
