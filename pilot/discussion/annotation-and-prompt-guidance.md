@@ -8,6 +8,28 @@ Proposed conventions for annotators, reviewers, and model prompts in the [five-f
 - Reference printed prompts or other supporting marks through `evidenceIds`. Give each contiguous evidence block its own anchor in `evidence`. Reuse an anchor when the same printed heading supports multiple annotations. Use multiple anchors when the supporting text occupies disjoint blocks.
 - Reference writable targets through `regions`. Store each target separately from the printed evidence. Both kinds of anchors use one-based pages and top-left PDF-point `[x, y, width, height]` boxes.
 
+### Where should an answer box begin?
+
+When several rows share a blank answer column without a printed divider,
+should every box start immediately after its label (red), or can the boxes
+share a left edge (green)?
+
+**Proposal for review.** Accept a shared left edge when it captures the
+writable column and stays clear of each field’s label box. A gap after a
+short label is fine. Check each row separately.
+
+| Printed label | Green box | Reason |
+| --- | --- | --- |
+| Nombre del médico | Accept | The answer starts in the blank column. |
+| Dirección | Accept | The shorter label leaves a larger gap before the same column. |
+| Suite del apartamento | Accept | The label still ends before the column begins. |
+| Ciudad, Estado, Código postal | Correct before accepting | The shared edge cuts through “postal”. Move this edge right, past the label box, as in red. |
+
+For new annotations, should we prefer the aligned column or use all the
+blank space after each label? This choice affects reference box widths,
+especially for Dirección. The proposed judgments apply to human review
+and leave Track A scoring unchanged.
+
 ### Bilingual label
 
 A Chinese line and an English line above or beside one writable target form one field. An illustrative `fields` entry:
