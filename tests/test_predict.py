@@ -33,6 +33,7 @@ class PredictionTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.enter_patch(patch("globalforms.predict.paths.CHECKOUT", self.root))
         self.config = self.root / "config.toml"
         self.config.write_text("")
         self.spec = json.loads((FIXTURE / "reference.json").read_bytes())
@@ -170,7 +171,7 @@ class PredictionTests(unittest.TestCase):
         self.chat()
         data = PDF.read_bytes()
         digest = sha256(data).hexdigest()
-        url = "https://example.org/form?token=private"
+        url = "https://example.org/form?token=secret-sentinel"
         args = ["predict", url, "--model", "ollama:test", "--config", str(self.config),
                 "--metrics", "json", "--cache-dir", str(self.root)]
         def pdf_response(*args, **kwargs):
@@ -182,10 +183,10 @@ class PredictionTests(unittest.TestCase):
                 metrics = json.loads(result.stderr)
                 self.assertEqual(digest, metrics["pdf_sha256"])
                 self.assertEqual(hit, metrics["pdf_cache_hit"])
-                self.assertNotIn("private", result.stderr)
+                self.assertNotIn("secret-sentinel", result.stderr)
             self.assertEqual(2, download.call_count)
         self.post.assert_called_once()
-        self.assertNotIn("private", str(self.post.call_args))
+        self.assertNotIn("secret-sentinel", str(self.post.call_args))
         path = self.root / "pdfs" / digest / "source.pdf"
         self.assertEqual(data, path.read_bytes())
         path.write_bytes(b"corrupt")
@@ -201,14 +202,64 @@ class PredictionTests(unittest.TestCase):
         self.post.assert_not_called()
         self.assertEqual([], list(self.root.rglob("source.pdf")))
 
-    def test_url_default_cache_does_not_cache_predictions(self):
+    def test_url_prediction_bypass_keeps_pdf_cache(self):
         self.chat()
         url = "https://example.org/form"
         response = httpx.Response(200, content=PDF.read_bytes(), request=httpx.Request("GET", url))
         with patch.dict("os.environ", {"GLOBALFORMS_CACHE_DIR": str(self.root)}), \
                 patch("httpx.stream", return_value=nullcontext(response)) as download:
             for source in (url, url + "#page=2"):
-                result = run(source, model="omlx:test", config=self.config)
+                result = run(source, model="omlx:test", config=self.config, cache=False)
                 self.assertFalse(result.metrics["cache_hit"])
             download.assert_called_once()
         self.assertEqual(2, self.post.call_count)
+
+    def test_default_cache_and_cli_run_records(self):
+        self.chat()
+        args = ["predict", str(PDF), "--model", "ollama:qwen", "--config", str(self.config),
+                "--metrics", "json"]
+        folders = set()
+        for flags, hit in [([], False), ([], True), (["--no-cache"], False)]:
+            result = CliRunner().invoke(app, args + flags)
+            self.assertEqual(0, result.exit_code, result.output)
+            metrics = json.loads(result.stderr)
+            folder = Path(metrics["run_dir"])
+            folders.add(folder)
+            self.assertEqual(folder.parent, (self.root / "output/runs").resolve())
+            self.assertEqual(json.loads(result.stdout), json.loads((folder / "prediction.json").read_bytes()))
+            self.assertEqual(metrics, json.loads((folder / "metrics.json").read_bytes()))
+            self.assertIn("ollama:qwen", (folder / "run.log").read_text())
+            self.assertEqual(hit, metrics["cache_hit"])
+        self.assertEqual(3, len(folders))
+        self.assertEqual(2, self.post.call_count)
+        self.assertEqual(1, len(list((self.root / "output/cache").glob("*.json"))))
+
+    def test_failure_retains_run_log_and_metrics(self):
+        self.chat("length")
+        result = CliRunner().invoke(app, ["predict", str(PDF), "--model", "ollama:test",
+                                          "--config", str(self.config), "--output-dir", str(self.root / "runs")])
+        self.assertEqual(1, result.exit_code)
+        folder, = (self.root / "runs").iterdir()
+        self.assertFalse((folder / "prediction.json").exists())
+        self.assertIn("failed", (folder / "run.log").read_text())
+        metrics = json.loads((folder / "metrics.json").read_bytes())
+        self.assertEqual("failed", metrics["status"])
+        self.assertIsNotNone(metrics["request_seconds"])
+
+    def test_manifest_multiple_names_and_private_query(self):
+        self.chat()
+        for url, header in [("https://user:pw@example.org/form?token=secret-sentinel#page=1", 'attachment; filename="One.pdf"'),
+                            ("https://example.org/Form%20Two.pdf", "")]:
+            response = httpx.Response(200, content=PDF.read_bytes(), request=httpx.Request("GET", url),
+                                      headers={"Content-Disposition": header})
+            with patch("httpx.stream", return_value=nullcontext(response)):
+                run(url, model="ollama:qwen", config=self.config)
+        digest = sha256(PDF.read_bytes()).hexdigest()
+        folder = self.root / "output/cache/pdfs" / digest
+        info = json.loads((folder / "manifest.json").read_bytes())
+        self.assertEqual(info["sha256"], digest)
+        self.assertEqual(info["sources"], [
+            {"url": "https://example.org/form", "original_filename": "One.pdf"},
+            {"url": "https://example.org/Form%20Two.pdf", "original_filename": "Form Two.pdf"}])
+        self.assertEqual(PDF.read_bytes(), (folder / "source.pdf").read_bytes())
+        self.post.assert_called_once()

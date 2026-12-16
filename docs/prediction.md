@@ -39,13 +39,20 @@ document to the chosen model. The model never needs access to the URL.
 
 ```sh
 uv run --locked --extra predict globalforms predict "$PDF_URL" \
-  --model local --cache-dir output/predict-cache > output/spec.json
+  --model local
 ```
 
-Downloads are limited to 100 MiB and stored in plaintext under
-`pdfs/<content-sha256>/source.pdf`. The cache root defaults to the platform's
-GlobalForms cache. Set `GLOBALFORMS_CACHE_DIR` or pass `--cache-dir` to override
-it. Explicit cache directories also enable prediction caching.
+Downloads are limited to 100 MiB. The default cache is the checkout’s
+gitignored `output/cache/`, even when running from a subdirectory. Override it
+with `--cache-dir` or Python’s `cache_dir`, then `GLOBALFORMS_CACHE_DIR` in the
+environment or the checkout’s `.env`, in that order. Installed wheels fall back
+to the platform’s per-user GlobalForms cache.
+
+Each `pdfs/<content-sha256>/` contains the exact bytes in `source.pdf` and a
+`manifest.json` with the hash, size and source names. The filename comes from
+Content-Disposition or the URL. Identical files from different locations share
+one entry with multiple sources. URLs omit credentials, query strings and
+fragments. Paths and filenames may still be sensitive.
 
 A hash of the URL points to the content hash. Subsequent runs verify the bytes
 and reuse them without contacting the source. Use `--refresh-pdf` or
@@ -59,7 +66,7 @@ ID, including any tag. For example, with oMLX running on port 8000:
 
 ```sh
 uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
-  --model omlx:Qwen4-35B-A3B-oQ8e-mtp > locker.json
+  --model omlx:Qwen4-35B-A3B-oQ8e-mtp
 ```
 
 | Prefix | Default base URL |
@@ -108,12 +115,31 @@ and puts the schema in the prompt. It does not calibrate the model.
 - `coordinates` accepts `normalized` (0–1000 on each axis), `pixels` or `points` for images. PDF requests always ask for points. All use top-left x, y, width, height. Both answer and evidence boxes are returned in PDF points.
 - `output` accepts `schema` or `prompt`. Gateway selects schema mode when advertised. If the endpoint rejects dynamic JSON keys, use prompt mode. Every result passes the same local FormSpec validation.
 
+## CLI run records
+
+Each `globalforms predict` invocation creates a separate directory, including
+cache hits. For example:
+
+```text
+output/runs/20261216T122851Z-google-gemini-4-neon-gh_xiev4/
+  prediction.json
+  metrics.json
+  run.log
+```
+
+The readable summary includes the folder path. Use `--output-dir` to change the
+parent directory. Installed wheels default to the per-user GlobalForms data
+directory under `runs/`. Files are plaintext. A failed prediction records
+available metrics and an error category without saving an invalid prediction.
+Shell redirection still works. Python callers receive the result directly and
+do not create run directories.
+
 ## Python, timing and cost
 
 ```python
 from globalforms.predict import predict, run
 
-# Choose one of these calls. Each generates a prediction.
+# Choose one of these calls. Identical requests can reuse cached results.
 spec = predict("form.pdf", model="local")
 result = run("form.pdf", model="google/gemini-4-neon")
 print(result.metrics)
@@ -130,5 +156,5 @@ For local models it reads configuration only.
 
 - `request_seconds` measures wall time through receipt of the full response, including network and queue time. `total_seconds` also includes model resolution, document preparation, validation and cache work. For a latency comparison use the same documents, separate cold starts and report median and p95 over repeated uncached runs.
 - `estimated_usd` multiplies reported token counts by the catalog's base input and output rates per token. Missing rates or usage produce null. Tiers, caching, routing and additional fees can change the charge. Check [Gateway usage and request logs](https://vercel.com/academy/ai-gateway/see-your-spend) for billed cost and server latency. Self-hosted hardware costs are outside this estimate.
-- Prediction caching is opt-in with `--cache-dir output/predict-cache` or `cache_dir=...`. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. Gateway still checks its public catalog. Use a new directory when replacing weights behind the same model ID.
+- Prediction caching is enabled by default. Use `--no-cache` or `cache=False` to bypass prediction reads and writes while reusing downloaded PDFs. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. Gateway still checks its public catalog. Use a new directory when replacing weights behind the same model ID.
 - No automatic retries or provider fallback. A failed generation can still incur charges. Check the log before rerunning. The default strategy is `one-shot`. The reserved `per-page` and `multi-step` names stop before any request.

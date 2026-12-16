@@ -1,8 +1,10 @@
 """Resolve a PDF without exposing URLs or provider credentials to other endpoints."""
+from email.message import Message
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import urldefrag
+from urllib.parse import unquote, urldefrag, urlsplit
 
 from filelock import FileLock
 import httpx
@@ -39,7 +41,25 @@ def _download(url):
         raise ValueError(f"PDF download failed ({type(exc).__name__})") from None
     if b"%PDF-" not in data[:1024]:
         raise ValueError("Downloaded file has no PDF header")
-    return bytes(data)
+    headers = Message()
+    headers["Content-Disposition"] = response.headers.get("content-disposition", "")
+    filename = headers.get_filename() or unquote(response.url.path.split("/")[-1])
+    return bytes(data), filename
+
+
+def _record_source(path, url, filename, size):
+    parts = urlsplit(url)
+    clean = parts._replace(netloc=parts.netloc.rsplit("@", 1)[-1], query="", fragment="")
+    name = filename or unquote(parts.path.split("/")[-1]) or "source.pdf"
+    entry = {"url": clean.geturl(), "original_filename": name.replace("\\", "/").split("/")[-1]}
+    manifest = path.with_name("manifest.json")
+    with FileLock(str(manifest) + ".lock"):
+        info = {"sha256": path.parent.name, "size_bytes": size, "sources": []}
+        if manifest.exists():
+            info = json.loads(manifest.read_bytes())
+        if entry not in info["sources"]:
+            info["sources"].append(entry)
+            _publish(manifest, (json.dumps(info, indent=2) + "\n").encode())
 
 
 def read_source(source, cache_dir, refresh):
@@ -59,11 +79,14 @@ def read_source(source, cache_dir, refresh):
                 data = path.read_bytes()
                 if sha256(data).hexdigest() != digest:
                     raise ValueError("PDF cache hash mismatch. Use --refresh-pdf to download again.")
+                if not path.with_name("manifest.json").exists():
+                    _record_source(path, url, None, len(data))
                 return data, True
-        data = _download(url)
+        data, filename = _download(url)
         digest = sha256(data).hexdigest()
         path = cached_pdf_path(digest, cache_dir)
         if not path.exists() or sha256(path.read_bytes()).hexdigest() != digest:
             _publish(path, data)
+        _record_source(path, url, filename, len(data))
         _publish(index, digest.encode("ascii"))
         return data, False

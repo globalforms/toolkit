@@ -77,8 +77,10 @@ See the [one-shot prediction guide](docs/prediction.md) for Python, local server
 
 ```sh
 uv run --locked --extra predict globalforms inspect google/gemini-4-neon
-uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google/gemini-4-neon > prediction.json
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google/gemini-4-neon
 ```
+
+The CLI saves each prediction, metrics and log under `output/runs/`. Identical requests reuse `output/cache/` by default. Use `--no-cache` for fresh inference.
 
 ### Generate with Gateway
 

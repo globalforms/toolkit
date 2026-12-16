@@ -1,5 +1,6 @@
 import json
 from enum import Enum
+from time import perf_counter
 from pathlib import Path
 from typing import Optional
 
@@ -8,6 +9,7 @@ import typer
 
 from .api import run
 from .providers import resolve
+from .paths import new_run_dir
 
 app = typer.Typer(add_completion=False, pretty_exceptions_show_locals=False)
 
@@ -54,22 +56,46 @@ def format_metrics(values):
     rows.append(("Total", f"{values['total_seconds']:.2f} s"))
     if values.get("response_id"):
         rows.append(("Response ID", values["response_id"]))
+    if values.get("run_dir"):
+        rows.append(("Run folder", values["run_dir"]))
     return "\n".join(f"{key:<13}{value}" for key, value in rows)
 
 
 @app.command()
 def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optional[Path] = None,
-            strategy: str = "one-shot", cache_dir: Optional[Path] = None,
+            strategy: str = "one-shot",
+            cache_dir: Optional[Path] = typer.Option(None, help="Cache root (default: toolkit/output/cache)."),
+            no_cache: bool = typer.Option(False, "--no-cache", help="Skip prediction cache reads and writes."),
+            output_dir: Optional[Path] = typer.Option(None, help="Parent for run folders (default: toolkit/output/runs)."),
             refresh_pdf: bool = typer.Option(False, "--refresh-pdf", help="Download the URL again."),
             metrics: MetricsMode = MetricsMode.readable):
     """Predict from a PDF path or HTTP(S) URL. Print FormSpec JSON to stdout and metrics to stderr."""
+    start = perf_counter()
     try:
-        result = run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
-                     refresh_pdf=refresh_pdf)
-    except (ValueError, KeyError, OSError, httpx.HTTPError, NotImplementedError) as exc:
+        folder = new_run_dir(model, output_dir)
+    except OSError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
+    values = {"model": model, "strategy": strategy, "run_dir": str(folder)}
+
+    def save_metrics(summary):
+        (folder / "metrics.json").write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
+        (folder / "run.log").write_text(summary + "\n", encoding="utf-8")
+
+    try:
+        result = run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
+                     refresh_pdf=refresh_pdf, cache=not no_cache, _metrics=values)
+    except (ValueError, KeyError, OSError, httpx.HTTPError, NotImplementedError) as exc:
+        # Keep raw inputs, provider responses and signed URLs out of durable error logs.
+        values.update(status="failed", error=type(exc).__name__, total_seconds=perf_counter() - start)
+        summary = f"Prediction failed ({type(exc).__name__}) after {values['total_seconds']:.2f} s"
+        save_metrics(summary)
+        typer.echo(f"{exc}\nRun folder   {folder}", err=True)
+        raise typer.Exit(1) from exc
+    values["status"] = "completed"
+    summary = format_metrics(values)
+    (folder / "prediction.json").write_text(json.dumps(result.spec, indent=2) + "\n", encoding="utf-8")
+    save_metrics(summary)
     if metrics != MetricsMode.off:
-        summary = json.dumps(result.metrics) if metrics == MetricsMode.json else format_metrics(result.metrics)
-        typer.echo(summary, err=True)
+        typer.echo(json.dumps(values) if metrics == MetricsMode.json else summary, err=True)
     typer.echo(json.dumps(result.spec))
