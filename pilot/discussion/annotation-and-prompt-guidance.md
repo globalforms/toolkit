@@ -8,14 +8,27 @@ Proposed conventions for annotators, reviewers, and model prompts in the [five-f
 - Reference printed prompts or other supporting marks through `evidenceIds`. Give each contiguous evidence block its own anchor in `evidence`. Reuse an anchor when the same printed heading supports multiple annotations. Use multiple anchors when the supporting text occupies disjoint blocks.
 - Reference writable targets through `regions`. Store each target separately from the printed evidence. Both kinds of anchors use one-based pages and top-left PDF-point `[x, y, width, height]` boxes.
 
-### Where should an answer box begin?
+### Can label and answer boxes overlap?
+
+**Proposed review rule.** Can a reader tell which prompt owns the answer
+from the layout, and does the field link to that same writable region in
+FormSpec? Check both. Then check that the expected answer fits without
+covering printed text or crossing a cell boundary.
+
+A rectangle around a wrapped label can include blank space beside its
+last line. An answer can occupy that space even though the two rectangles
+intersect. Forcing them apart can leave too little room to write.
+
+### Field 39 — Where should an answer box begin?
+
+![Green boxes align vertically. Red boxes follow the labels.](images/field-39.png)
 
 When several rows share a blank answer column without a printed divider,
 should every box start immediately after its label (red), or can the boxes
 share a left edge (green)?
 
 **Proposal for review.** Accept a shared left edge when it captures the
-writable column and stays clear of each field’s label box. A gap after a
+writable column and stays clear of printed text. A gap after a
 short label is fine. Check each row separately.
 
 | Printed label | Green box | Reason |
@@ -23,14 +36,14 @@ short label is fine. Check each row separately.
 | Nombre del médico | Accept | The answer starts in the blank column. |
 | Dirección | Accept | The shorter label leaves a larger gap before the same column. |
 | Suite del apartamento | Accept | The label still ends before the column begins. |
-| Ciudad, Estado, Código postal | Correct before accepting | The shared edge cuts through “postal”. Move this edge right, past the label box, as in red. |
+| Ciudad, Estado, Código postal | Correct before accepting | The shared edge cuts through “postal”. Move this edge right, past the printed text, as in red. |
 
-For new annotations, should we prefer the aligned column or use all the
-blank space after each label? This choice affects reference box widths,
-especially for Dirección. The proposed judgments apply to human review
-and leave Track A scoring unchanged.
+Either left edge can work for Dirección. Prefer the visible column when
+drawing a new box, and accept a wider box if it serves the same row.
 
-### How tall should the answer box be inside a printed cell?
+### Field 41 — How tall should the answer box be inside a printed cell?
+
+![Green is a thin strip. Red crosses the bottom border.](images/field-41.png)
 
 In field 41, the Spanish taxpayer ID prompt wraps across four lines.
 The last line ends with “de contribuyente”, leaving room to write to its right.
@@ -45,6 +58,41 @@ available height beside that line. Keep the top clear of the text above
 and stop inside the right and bottom borders. A reviewer should be able
 to fit a line of digits inside the region without writing over the prompt
 or into the next cell.
+
+### What should overlap measure?
+
+Intersection over union (IoU) measures agreement between two answer
+rectangles. It cannot tell whether extra area is harmless whitespace,
+printed text or part of another cell. A wide and a narrow box can both
+work for Dirección, while a small extension across a border can leave
+IoU high despite a real error.
+
+The [pilot matcher](../../src/globalforms/metrics/alignment.py) requires
+same-page overlap covering at least 50% of the reference and 20% of the
+prediction. Field pairing depends on matching the full set of owned
+regions. A geometry miss can therefore also prevent field credit.
+
+Consider two hypothetical boxes of equal height, one fully inside the
+other and 40% as wide. IoU is 0.40 in either direction. With the wider
+reference, coverage is 40% of the reference and 100% of the prediction,
+so the pair fails. Reverse them and the pair passes (100% and 40%).
+
+**Suggested pilot.** Keep published scoring fixed. Have two annotators
+independently box a sample of aligned rows and wrapped labels. Adjudicate
+field ownership and usability separately. Include wrong-row matches,
+clipped writing space, text collisions and border crossings as controls.
+
+1. Report one-to-one field correspondence separately from localization,
+   following the [shifted-box proposal](track-a-shifted-box-matching.md).
+   Require consistent page, row or cell and ownership. Repeated label
+   text alone cannot resolve an ambiguous pairing.
+2. Report IoU and both coverage fractions for paired boxes, plus unmatched
+   counts. Flag text and border conflicts for visual review where the
+   underlying text or cell geometry is unavailable.
+3. For ambiguous layouts, compare the current result with a match against
+   any reviewer-approved alternative for the same target. Count the target
+   once. Measure how many usable boxes this recovers and how many invalid
+   controls it admits before considering a scoring change.
 
 ### Bilingual label
 
