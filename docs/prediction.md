@@ -29,7 +29,9 @@ Check output against the document, especially when switching providers.
 Another PDF-capable option is `google/gemini-3.8-flash`. When the
 selected input is `pdf`, the toolkit sends the original PDF inline as a
 base64 `input_file` through Gateway. It does not create a reusable Google
-Files API upload or add widget hints. The model must return PDF-point boxes.
+Files API upload or add widget hints. For Gemini, the toolkit reads each
+page’s dimensions locally and sends the original file without rendering it.
+It converts normalized coordinates to PDF points after generation.
 
 ## Predict from a URL
 
@@ -112,8 +114,35 @@ and puts the schema in the prompt. It does not calibrate the model.
 
 - `protocol` accepts `chat` or `responses`. This client sends PDFs only with Responses.
 - `input` accepts `image` or `pdf`. Rasterization uses a 1200 px longest edge and requires unrotated pages.
-- `coordinates` accepts `normalized` (0–1000 on each axis), `pixels` or `points` for images. PDF requests always ask for points. All use top-left x, y, width, height. Both answer and evidence boxes are returned in PDF points.
 - `output` accepts `schema` or `prompt`. Gateway selects schema mode when advertised. If the endpoint rejects dynamic JSON keys, use prompt mode. Every result passes the same local FormSpec validation.
+
+## Model coordinates and the submission contract
+
+`globalforms inspect` shows the selected `coordinates` setting. Both regions and
+evidence use the same format, with one-based pages and a top-left origin.
+
+| Setting | Model output | Input |
+| --- | --- | --- |
+| `box_2d` | `box_2d: [ymin, xmin, ymax, xmax]` | PDF or images. Default for `google/gemini-*` and `gemini-*` |
+| `bbox_2d` | `bbox_2d: [xmin, ymin, xmax, ymax]` | PDF or images. Opt in for Qwen4 |
+| `points` | `bbox: [x, y, width, height]` in PDF points | Default for other PDF models. Also available for images |
+| `normalized` | `bbox: [x, y, width, height]` on a 0–1000 grid | Default for other image models |
+| `pixels` | `bbox: [x, y, width, height]` in supplied image pixels | Images only |
+
+Both corner formats use 0–1000 independently on each axis. The client checks
+the page number, coordinate range and corner order. It reads the unrotated
+CropBox for each page, so mixed page sizes work. Rotated PDFs are rejected
+for corner conversion and image input.
+
+To test Qwen4 corner boxes, add `coordinates = "bbox_2d"` to the
+`[models.local]` alias above. To override Gemini’s default, set
+`coordinates = "points"` for a PDF alias or `"normalized"` for an image alias.
+
+Python supplies the current pilot version. The model-facing schema omits
+`schemaVersion`, and a model-supplied version cannot override it. The saved
+and returned FormSpec still requires `schemaVersion` and uses PDF-point
+`bbox: [x, y, width, height]` for every anchor. The offline submission
+validator and scorer continue to use that public contract.
 
 ## CLI run records
 

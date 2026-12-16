@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import unittest
 
-from globalforms.rasterize import DEFAULT_MAX_EDGE_PX, RenderedPage, render_pdf
+from globalforms.rasterize import DEFAULT_MAX_EDGE_PX, RenderedPage, pdf_page_sizes, render_pdf
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "locker"
 
@@ -72,6 +72,12 @@ class RasterizeTests(unittest.TestCase):
         normalized = [v / s * 1000 for v, s in zip(box, (440.0, 300.0, 440.0, 300.0))]
         for got, want in zip(page.normalized_to_points(normalized), box):
             self.assertAlmostEqual(got, want, delta=1e-9)
+
+    def test_pdf_metadata_matches_the_raster_frame(self):
+        self.assertEqual(pdf_page_sizes(synthetic_pdf()), [(200.0, 150.0)])
+        self.assertEqual(pdf_page_sizes(two_page_pdf()), [p.size_pts for p in render_pdf(two_page_pdf())])
+        with self.assertRaisesRegex(ValueError, "unrotated page 1"):
+            pdf_page_sizes(synthetic_pdf(rotate=90))
 
     def test_rotation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unrotated page 1 .* /Rotate 90"):

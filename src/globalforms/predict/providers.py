@@ -18,12 +18,12 @@ class Settings(BaseModel):
     api_key_env: str | None = None
     protocol: Literal["chat", "responses"] = "chat"
     input: Literal["pdf", "image"] = "image"
-    coordinates: Literal["normalized", "pixels", "points"] = "normalized"
+    coordinates: Literal["normalized", "pixels", "points", "box_2d", "bbox_2d"] = "normalized"
     output: Literal["schema", "prompt"] = "prompt"
 
     def model_post_init(self, context):
-        if self.input == "pdf" and self.coordinates != "points":
-            raise ValueError("PDF input uses PDF points")
+        if self.input == "pdf" and self.coordinates in ("pixels", "normalized"):
+            raise ValueError("PDF input requires points, box_2d or bbox_2d")
         if self.base_url and (self.base_url.username or self.base_url.password
                               or self.base_url.query or self.base_url.fragment):
             raise ValueError("Specify a base URL without credentials, query or fragment")
@@ -75,6 +75,8 @@ def resolve(model, config=None):
     if profile and profile not in profiles:
         raise ValueError(f"Unknown profile {profile}")
     options = {**data.get("providers", {}).get(provider, {}), **profiles.get(profile, {}), **alias}
+    if name.lower().startswith(("google/gemini-", "gemini-")):
+        options.setdefault("coordinates", "box_2d")
     if provider == "gateway":
         if {"base_url", "api_key_env", "protocol"} & options.keys():
             raise ValueError("Use a separate provider name for custom endpoints")

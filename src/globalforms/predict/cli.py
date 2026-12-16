@@ -45,6 +45,7 @@ def format_metrics(values):
         ("Document", source),
         ("SHA-256", values["pdf_sha256"]),
         ("Input", f"{values['input']} · {values['protocol']}"),
+        ("Coordinates", values["coordinates"]),
         ("Prediction", "cache hit" if values["cache_hit"] else "live"),
     ]
     if request is not None:

@@ -263,3 +263,99 @@ class PredictionTests(unittest.TestCase):
             {"url": "https://example.org/Form%20Two.pdf", "original_filename": "Form Two.pdf"}])
         self.assertEqual(PDF.read_bytes(), (folder / "source.pdf").read_bytes())
         self.post.assert_called_once()
+
+    def corner_spec(self, key):
+        raw = json.loads(json.dumps(self.spec))
+        del raw["schemaVersion"]
+        for group in ("regions", "evidence"):
+            for anchor in raw[group].values():
+                del anchor["bbox"]
+                anchor[key] = [100, 250, 400, 750] if key == "box_2d" else [250, 100, 750, 400]
+        return raw
+
+    def test_gemini_pdf_corners_without_rasterization(self):
+        self.model["id"] = "google/gemini-4-neon"
+        self.get.return_value = response({"data": [self.model]})
+        raw = self.corner_spec("box_2d")
+        self.post.return_value = response(dict(status="completed", output=[
+            dict(type="message", content=[dict(type="output_text", text=json.dumps(raw))])]))
+        kwargs = dict(model=self.model["id"], config=self.config)
+        with patch("globalforms.predict.documents.render_pdf", side_effect=AssertionError):
+            result = run(PDF, **kwargs)
+            replay = run(PDF, **kwargs)
+        self.assertEqual(result.spec, replay.spec)
+        self.assertTrue(replay.metrics["cache_hit"])
+        self.assertEqual(result.metrics["coordinates"], "box_2d")
+        self.assertEqual(result.spec["schemaVersion"], "pilot-2")
+        body = self.post.call_args.kwargs["json"]
+        part, = body["input"][0]["content"]
+        self.assertEqual(base64.b64decode(part["file_data"].split(",")[1]), PDF.read_bytes())
+        self.assertIn("box_2d [ymin, xmin, ymax, xmax]", body["instructions"])
+        schema = body["text"]["format"]["schema"]
+        self.assertNotIn("schemaVersion", json.dumps(body))
+        anchor = schema["$defs"]["Anchor"]
+        self.assertEqual(set(anchor["properties"]), {"page", "box_2d"})
+        self.assertEqual(anchor["required"], ["page", "box_2d"])
+        self.assertIn(anchor["description"], body["instructions"])
+        self.assertEqual(anchor["properties"]["box_2d"]["items"]["maximum"], 1000)
+        pages = render_pdf(PDF)
+        for group in ("regions", "evidence"):
+            for item in result.spec[group].values():
+                page = pages[item["page"] - 1]
+                self.assertEqual(item["bbox"], page.normalized_to_points([250, 100, 500, 300]))
+
+    def test_corner_conventions_and_per_page_dimensions(self):
+        from globalforms.predict.documents import Frame, normalize, model_contract
+        frames = [Frame((200, 400)), Frame((600, 800))]
+        for key in ("box_2d", "bbox_2d"):
+            raw = self.corner_spec(key)
+            raw["schemaVersion"] = "1.0"
+            raw["regions"]["locker_box"]["page"] = 1
+            spec = normalize(raw, frames, key)
+            self.assertEqual(spec["schemaVersion"], "pilot-2")
+            self.assertEqual(spec["regions"]["locker_box"]["bbox"], [50, 40, 100, 120])
+            self.assertEqual(spec["regions"]["date_box"]["bbox"], [150, 80, 300, 240])
+            self.assertIn(key, raw["regions"]["locker_box"])
+            self.assertNotIn("schemaVersion", model_contract(key)[0])
+        from globalforms import PredictFormSpec
+        self.assertIn("schemaVersion", PredictFormSpec.model_json_schema()["required"])
+
+    def test_reject_malformed_corners(self):
+        from globalforms.predict.documents import Frame, normalize
+        for bad in ([100, 100, 0, 400], [0, 0, 0, 10], [0, 0, 10, 1001],
+                    [-1, 0, 10, 20], [0, 0, 20], [False, 0, 10, 100], [0, 0, 1, float("nan")]):
+            raw = self.corner_spec("box_2d")
+            raw["regions"]["locker_box"]["box_2d"] = bad
+            with self.subTest(box=bad), self.assertRaises(ValueError):
+                normalize(raw, [Frame((200, 400))] * 2, "box_2d")
+        with self.assertRaisesRegex(ValueError, "box_2d"):
+            normalize(self.spec, [Frame((200, 400))] * 2, "box_2d")
+
+    def test_gemini_raster_and_qwen_opt_in(self):
+        from globalforms.predict.documents import prepare
+        self.config.write_text('[providers.lab]\nbase_url="http://localhost:9000/v1"\n'
+                               '[providers.ollama]\ncoordinates="bbox_2d"')
+        for model, key, order in (("lab:gemini-3.8-flash", "box_2d", "ymin, xmin, ymax, xmax"),
+                                  ("ollama:qwen4:35b-a3b", "bbox_2d", "xmin, ymin, xmax, ymax")):
+            request, frames = prepare(PDF.read_bytes(), resolve(model, self.config))
+            system, user = request["messages"]
+            self.assertIn(f"{key} [{order}]", system["content"])
+            self.assertNotIn("schemaVersion", system["content"])
+            self.assertEqual(len(frames), len(render_pdf(PDF)))
+            self.assertEqual(user["content"][1]["type"], "image_url")
+
+    def test_gemini_override_and_cache_contract(self):
+        self.model["id"] = "google/gemini-3.8-flash"
+        self.get.return_value = response({"data": [self.model]})
+        self.config.write_text('[providers.gateway]\ncoordinates="points"')
+        self.spec["schemaVersion"] = "2.0.0"
+        self.post.return_value = response(dict(status="completed", output=[
+            dict(type="message", content=[dict(type="output_text", text=json.dumps(self.spec))])]))
+        result = run(PDF, model=self.model["id"], config=self.config)
+        self.assertEqual(result.metrics["coordinates"], "points")
+        self.assertEqual(result.spec["schemaVersion"], "pilot-2")
+        self.assertIn("PDF points", self.post.call_args.kwargs["json"]["instructions"])
+        self.config.write_text("")
+        with self.assertRaisesRegex(ValueError, "box_2d"):
+            run(PDF, model=self.model["id"], config=self.config)
+        self.assertEqual(self.post.call_count, 2)

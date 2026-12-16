@@ -10,7 +10,7 @@ from time import perf_counter
 from filelock import FileLock
 import httpx
 
-from .documents import prepare, normalize
+from .documents import VERSION, normalize, prepare, validate_spec
 from .providers import resolve
 from .paths import cache_root
 from .strategies import check
@@ -71,27 +71,28 @@ def run(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot"
     deployment = resolve(model, config)
     settings = deployment.settings
     data, pdf_hit = read_source(pdf, cache_dir, refresh_pdf)
-    request, pages = prepare(data, deployment)
+    request, frames = prepare(data, deployment)
     metrics = {} if _metrics is None else _metrics
     metrics.update(pdf_sha256=hashlib.sha256(data).hexdigest(), pdf_cache_hit=pdf_hit,
                    provider=deployment.provider, model=deployment.model, protocol=settings.protocol,
-                   input=settings.input, cache_hit=False, request_seconds=None, estimated_usd=None)
+                   input=settings.input, coordinates=settings.coordinates, schema_version=VERSION,
+                   cache_hit=False, request_seconds=None, estimated_usd=None)
 
     def generate():
-        return normalize(dispatch(deployment, request, metrics), pages, settings.coordinates)
+        return normalize(dispatch(deployment, request, metrics), frames, settings.coordinates)
 
     if not cache:
         spec = generate()
     else:
         # Include the source PDF because identical rasters may have different physical dimensions.
         key = hashlib.sha256(data)
-        key.update(json.dumps([deployment.provider, settings.model_dump(mode="json"), request],
+        key.update(json.dumps([VERSION, deployment.provider, settings.model_dump(mode="json"), request],
                               sort_keys=True).encode())
         path = cache_dir / (key.hexdigest() + ".json")
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with FileLock(str(path) + ".lock"):
             if path.exists():
-                spec = normalize(json.loads(path.read_bytes()), [], "points")
+                spec = validate_spec(json.loads(path.read_bytes()))
                 metrics["cache_hit"] = True
             else:
                 spec = generate()
