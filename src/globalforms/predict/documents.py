@@ -1,8 +1,10 @@
 """One document, one coordinate contract for both prompting and decoding."""
-from base64 import b64encode
 from dataclasses import dataclass
+import hashlib
 import json
 from typing import get_args
+
+from pydantic_ai.messages import BinaryContent
 
 from globalforms import PredictFormSpec, prediction_instructions
 from globalforms.rasterize import pdf_page_sizes, render_pdf
@@ -47,18 +49,35 @@ def model_contract(coordinates):
     return prompt.replace(version, "").replace(original, description), schema
 
 
+@dataclass
+class Request:
+    prompt: str
+    content: list[str | BinaryContent]
+    schema: dict | None
+
+    def fingerprint(self):
+        parts = [part if isinstance(part, str) else
+                 (part.media_type, hashlib.sha256(part.data).hexdigest()) for part in self.content]
+        return [self.prompt, parts, self.schema]
+
+
+def make_request(prompt, content, schema, output):
+    if output == "prompt":
+        prompt += "\nReturn only JSON without markdown. Schema:\n" + json.dumps(schema)
+        schema = None
+    return Request(prompt, content, schema)
+
+
 def prepare(pdf, deployment):
     settings = deployment.settings
     prompt, wire_schema = model_contract(settings.coordinates)
     frames = []
-    chat = settings.protocol == "chat"
     if settings.input == "pdf":
         if settings.coordinates in CORNERS:
             frames = [Frame(size) for size in pdf_page_sizes(pdf)]
             if not frames:
                 raise ValueError("Empty PDF")
-        content = [{"type": "input_file", "filename": "form.pdf",
-                    "file_data": "data:application/pdf;base64," + b64encode(pdf).decode("ascii")}]
+        content = [BinaryContent(data=pdf, media_type="application/pdf")]
     else:
         pages = render_pdf(pdf)
         if not pages:
@@ -69,25 +88,9 @@ def prepare(pdf, deployment):
             width, height = page.size_pts if settings.coordinates == "points" else page.image_size
             unit = "points" if settings.coordinates == "points" else "pixels"
             label = f"Page {page.page} ({width} x {height} {unit})"
-            content.append({"type": "text" if chat else "input_text", "text": label})
-            url = page.data_url()
-            content.append({"type": "image_url", "image_url": {"url": url}} if chat else
-                           {"type": "input_image", "image_url": url})
+            content.extend([label, BinaryContent(data=page.png, media_type="image/png")])
 
-    schema = {"name": "form_spec", "schema": wire_schema, "strict": False}
-    request = {"model": deployment.model}
-    if settings.output == "prompt":
-        prompt += "\nReturn only JSON without markdown. Schema:\n" + json.dumps(schema["schema"])
-    elif chat:
-        request["response_format"] = {"type": "json_schema", "json_schema": schema}
-    else:
-        request["text"] = {"format": {"type": "json_schema", **schema}}
-    message = {"role": "user", "content": content}
-    if chat:
-        request["messages"] = [{"role": "system", "content": prompt}, message]
-    else:
-        request.update(instructions=prompt, input=[message], store=False)
-    return request, frames
+    return make_request(prompt, content, wire_schema, settings.output), frames
 
 
 def validate_spec(value):

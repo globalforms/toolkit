@@ -49,12 +49,12 @@ Run commands from the repository root unless a workflow says otherwise. The shar
 | Run the pilot offline | [Incident regression](tests/test_incident.py), [fixture loader](src/globalforms/fixtures.py), [scorers](src/globalforms/metrics/) | `uv run --locked python -m unittest discover -s tests -p test_incident.py -v` |
 | Explore the fixture walkthrough | [Pilot notebook](pilot/notebooks/GlobalForms-metric-pilot.ipynb), [notebook review helpers](src/globalforms/notebook_review.py) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-metric-pilot.ipynb` |
 | Learn the competition tasks | [Teaching notebook](pilot/notebooks/GlobalForms-teaching.ipynb) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-teaching.ipynb` |
-| Validate a saved pilot-2 FormSpec | [Shared model](src/globalforms/spec.py), [contract CLI](examples/vercel-gateway/contract.py) | `uv run --locked python examples/vercel-gateway/contract.py validate < prediction.json` |
+| Validate a saved pilot-2 FormSpec | [Shared model](src/globalforms/spec.py), [contract CLI](examples/prediction/contract.py) | `uv run --locked python examples/prediction/contract.py validate < prediction.json` |
 | Predict a FormSpec and score Track A | [Prediction guide](docs/prediction.md), [Track A scorer](src/globalforms/metrics/track_a.py) | [Prediction command](#predict-with-a-hosted-or-local-model) or [offline practice score](#score-bundled-submissions-offline). |
-| Complete a scenario and score Track B | [Gateway CLI](examples/vercel-gateway/gateway.py), [Track B scorer](src/globalforms/metrics/track_b.py) | [Completion command](#generate-with-gateway) or [offline practice score](#score-bundled-submissions-offline). |
+| Complete a scenario and score Track B | [Completion CLI](examples/prediction/complete.py), [Track B scorer](src/globalforms/metrics/track_b.py) | [Completion command](#complete-a-scenario) or [offline practice score](#score-bundled-submissions-offline). |
 | Annotate and review a form | [Annotation editor source in draft PR #22](https://github.com/globalforms/toolkit/pull/22/files) | [Build and launch the draft editor](#run-the-draft-annotation-editor). |
 | Review proposed translations | [Translation harness design](apps/annotation/translation/README.md) | Planned. |
-| Prepare and evaluate a competition submission | [Participant starter guide](starter/README.md), [validation CLI](examples/vercel-gateway/contract.py), [Track A](examples/vercel-gateway/score.py) and [Track B](examples/vercel-gateway/score_completion.py) scoring CLIs | [Offline practice evaluation](#score-bundled-submissions-offline) is available. Competition packaging is planned. |
+| Prepare and evaluate a competition submission | [Participant starter guide](starter/README.md), [validation CLI](examples/prediction/contract.py), [Track A](examples/prediction/score.py) and [Track B](examples/prediction/score_completion.py) scoring CLIs | [Offline practice evaluation](#score-bundled-submissions-offline) is available. Competition packaging is planned. |
 | Run and reproduce an experiment | [Experiment guide](experiments/README.md) | Run the relevant prediction, completion, or scoring command and record the run as described in the guide. Run records are kept manually. |
 | Propose a FormSpec or scoring change | [Change process](CONTRIBUTE.MD#proposing-a-formspec-change), [discussion briefs](pilot/discussion/README.md) | Follow the review process and run `uv run --locked python -m unittest discover -s tests -v` for the pilot regressions. |
 
@@ -62,9 +62,9 @@ Run commands from the repository root unless a workflow says otherwise. The shar
 
 ```sh
 f=fixtures/locker
-uv run --locked python examples/vercel-gateway/score.py \
+uv run --locked python examples/prediction/score.py \
   "$f/predictions/flash-lite.json" "$f/review.json"
-uv run --locked python examples/vercel-gateway/score_completion.py \
+uv run --locked python examples/prediction/score_completion.py \
   "$f/submissions/collection.json" "$f/expected/collection.json" \
   "$f/reference.json" --recovered "$f/predictions/receipt.json"
 ```
@@ -73,30 +73,30 @@ The saved Track A prediction scores 100% geometry and joint-field F1. The recove
 
 ### Predict with a hosted or local model
 
-See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. For hosted inference, create a [Gateway key](https://vercel.com/docs/ai-gateway/authentication-and-byok) and export `AI_GATEWAY_API_KEY`. Inspection is free of inference charges. Prediction sends the PDF to the hosted service and can incur charges.
+See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. Prediction uses Python 3.11+ and Pydantic AI. Export only the key for your chosen provider, such as `GOOGLE_API_KEY` for Gemini. Inspection runs offline. Hosted prediction sends the document to the selected service and can incur charges.
 
 ```sh
-uv run --locked --extra predict globalforms inspect google/gemini-4-neon
-uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google/gemini-4-neon
+uv run --locked --extra predict globalforms inspect google:gemini-4-neon
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google:gemini-4-neon
 ```
 
 The CLI saves each prediction, metrics and log under `output/runs/`. Identical requests reuse `output/cache/` by default. Use `--no-cache` for fresh inference.
 
-### Generate with Gateway
+### Complete a scenario
 
-Set `MODEL_ID` and either `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN`. A cache miss can incur provider charges. See the [Gateway guide](examples/vercel-gateway/README.md) for model compatibility and cache behavior.
+Use the same model identifiers for both tracks. See the [starter guide](examples/prediction/README.md) for validation, scoring and cache behavior.
 
 ```sh
 f=fixtures/locker
-mkdir -p output/gateway
-uv run --locked --extra gateway python examples/vercel-gateway/gateway.py predict \
-  "$MODEL_ID" "$f/locker.pdf" output/gateway/cache > output/gateway/prediction.json
-uv run --locked --extra gateway python examples/vercel-gateway/gateway.py complete \
-  "$MODEL_ID" output/gateway/prediction.json "$f/scenarios/collection.txt" \
-  output/gateway/cache > output/gateway/completion.json
+mkdir -p output
+uv run --locked --extra predict globalforms predict "$f/locker.pdf" \
+  --model google:gemini-4-neon > output/prediction.json
+uv run --locked --extra predict python examples/prediction/complete.py \
+  google:gemini-4-neon output/prediction.json "$f/scenarios/collection.txt" \
+  output/cache > output/completion.json
 ```
 
-That runs Track B against the recovered FormSpec. Use `"$f/reference.json"` in place of `output/gateway/prediction.json` for oracle mode.
+For oracle mode, replace `output/prediction.json` with `"$f/reference.json"`.
 
 ### Run the draft annotation editor
 
@@ -114,8 +114,8 @@ Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot note
 
 [Open the guiding notebook](pilot/notebooks/GlobalForms-metric-pilot.ipynb) to compare Track A form recovery and Track B scenario completion. Its saved outputs cover all bundled fixtures. Each track shows the figures, scores and error matrix for each fixture that supplies cases.
 
-- **Build a Track A submission.** The [provider starter](examples/vercel-gateway/README.md) takes a blank PDF, returns a validated PredictFormSpec and scores it against a fixture. It uses the [shared prediction instructions](src/globalforms/predict_form_spec.pilot-2.md).
-- **Complete a Track B scenario.** The [Track B starter](examples/vercel-gateway/README.md#track-b--complete-a-scenario) accepts a reference or recovered spec and includes a scored pair of reviewer omissions.
+- **Build a Track A submission.** The [provider starter](examples/prediction/README.md) takes a blank PDF, returns a validated PredictFormSpec and scores it against a fixture. It uses the [shared prediction instructions](src/globalforms/predict_form_spec.pilot-2.md).
+- **Complete a Track B scenario.** The [Track B starter](examples/prediction/README.md#track-b--complete-a-scenario) accepts a reference or recovered spec and includes a scored pair of reviewer omissions.
 
 | Fixture | Source page | Track A | Track B | What to look for |
 |---|---:|---:|---:|---|

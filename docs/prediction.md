@@ -1,37 +1,48 @@
 # Predict a FormSpec in one request
 
-Install from the repository root with `uv sync --locked --extra predict`. The
+Use Python 3.11+ and install from the repository root with `uv sync --locked --extra predict`. The
 evaluation package works without this extra. Each live run sends the whole
 document to one endpoint. Use a public fixture first.
 
 ## Hosted quick start
 
-1. Open [Vercel AI Gateway API Keys](https://vercel.com/docs/ai-gateway/authentication-and-byok), choose your team and create a key.
-2. Export it as `AI_GATEWAY_API_KEY` in the shell running the toolkit. Keep the key out of your repository. No provider keys or Vercel CLI are required.
-3. Pick a [model](https://vercel.com/ai-gateway/models) and inspect its capabilities and pricing. A hosted run sends the document to Gateway and may incur charges.
+The toolkit makes one direct Pydantic AI model request. Export the credential
+for your chosen route in the shell. Local servers need no hosted account.
+Hosted requests send the document to the selected service and can incur charges.
+
+| Model argument | Environment variable | Default document |
+| --- | --- | --- |
+| `google:gemini-4-neon` or `google:gemini-3.8-flash` | `GOOGLE_API_KEY` | PDF |
+| `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` | PNG pages |
+| `openai:<model>` | `OPENAI_API_KEY` | PDF |
+| `vercel:google/gemini-4-neon` | `AI_GATEWAY_API_KEY` | PDF |
 
 ```sh
-export AI_GATEWAY_API_KEY='replace-with-your-key'
-uv run --locked --extra predict globalforms inspect google/gemini-4-neon
+export GOOGLE_API_KEY='replace-with-your-key'
+uv run --locked --extra predict globalforms inspect google:gemini-4-neon
 mkdir -p output
 uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
-  --model google/gemini-4-neon > output/spec.json
-uv run --locked python examples/vercel-gateway/score.py output/spec.json fixtures/locker/review.json
+  --model google:gemini-4-neon > output/spec.json
+uv run --locked python examples/prediction/score.py output/spec.json fixtures/locker/review.json
 ```
 
-A bare `creator/model` selects Gateway, as does `gateway:creator/model`.
-The [public catalog](https://ai-gateway.vercel.sh/v1/models) determines which
-input to send. Models advertising PDF support receive the original bytes as a
-base64 PDF through Responses. Image-only vision models receive one PNG per page.
-Text-only models are rejected. The catalog describes advertised capabilities.
-Check output against the document, especially when switching providers.
+Use a [Vercel Gateway key](https://vercel.com/docs/ai-gateway/authentication-and-byok)
+only for the optional Vercel route. The older `creator/model` and
+`gateway:creator/model` spellings also select Vercel. No catalog request is made.
+Defaults are deployment assumptions. Check the selected model accepts the
+configured document type. Use `input = "image"` for image-only endpoints.
 
-Another PDF-capable option is `google/gemini-3.8-flash`. When the
-selected input is `pdf`, the toolkit sends the original PDF inline as a
-base64 `input_file` through Gateway. It does not create a reusable Google
-Files API upload or add widget hints. For Gemini, the toolkit reads each
-page’s dimensions locally and sends the original file without rendering it.
-It converts normalized coordinates to PDF points after generation.
+Direct Gemini sends the original PDF inline and reads page dimensions locally.
+It uses native JSON Schema output. Other routes put the schema in the prompt
+by default because FormSpec has dynamic keys. All predictions undergo local
+validation. For a PNG comparison, define an alias in your config.
+
+```toml
+[models.neon_png]
+provider = "google"
+model = "gemini-4-neon"
+input = "image"
+```
 
 ## Predict from a URL
 
@@ -79,7 +90,7 @@ uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
 | `vllm:` | `http://127.0.0.1:8000/v1` |
 
 Local defaults use Chat Completions, no credentials, and a schema in the
-prompt. They skip Gateway entirely. These are deployment assumptions. Check
+prompt. These are deployment assumptions. Check
 that the server and model support the required images, context and output size.
 Both oMLX and vLLM default to port 8000, so configure distinct URLs if running both.
 
@@ -119,9 +130,9 @@ overridden per alias. The qwen4-vl profile requests normalized image coordinates
 and puts the schema in the prompt. It does not calibrate the model.
 
 - `read_timeout_seconds` controls how long to wait between response reads (default 600). A slow local model can exceed this before sending its first byte. Changing the timeout alone preserves cache hits.
-- `protocol` accepts `chat` or `responses`. This client sends PDFs only with Responses.
+- `protocol` accepts `chat` or `responses`. This setting applies to custom endpoints.
 - `input` accepts `image` or `pdf`. Rasterization uses a 1200 px longest edge and requires unrotated pages.
-- `output` accepts `schema` or `prompt`. Gateway selects schema mode when advertised. If the endpoint rejects dynamic JSON keys, use prompt mode. Every result passes the same local FormSpec validation.
+- `output` accepts `schema` or `prompt`. If the endpoint rejects dynamic JSON keys, use prompt mode. Every result passes the same local FormSpec validation.
 
 ## Model coordinates and the submission contract
 
@@ -177,7 +188,7 @@ from globalforms.predict import predict, run
 
 # Choose one of these calls. Identical requests can reuse cached results.
 spec = predict("form.pdf", model="local")
-result = run("form.pdf", model="google/gemini-4-neon")
+result = run("form.pdf", model="google:gemini-4-neon")
 print(result.metrics)
 spec = result.spec
 ```
@@ -188,9 +199,9 @@ and estimated cost when available. Choose `--metrics json` for scripts or
 `--metrics off` to hide the summary. In JSON, `pdf_cache_hit` describes the
 download (null for local inputs) and `cache_hit` describes prediction replay.
 `inspect` shows settings and published pricing without generating a prediction.
-For local models it reads configuration only.
+It uses the installed genai-prices data and reports base USD per token when available.
 
 - `request_seconds` measures wall time through receipt of the full response, including network and queue time. `total_seconds` also includes model resolution, document preparation, validation and cache work. For a latency comparison use the same documents, separate cold starts and report median and p95 over repeated uncached runs.
-- `estimated_usd` multiplies reported token counts by the catalog's base input and output rates per token. Missing rates or usage produce null. Tiers, caching, routing and additional fees can change the charge. Check [Gateway usage and request logs](https://vercel.com/academy/ai-gateway/see-your-spend) for billed cost and server latency. Self-hosted hardware costs are outside this estimate.
-- Prediction caching is enabled by default. Use `--no-cache` or `cache=False` to bypass prediction reads and writes while reusing downloaded PDFs. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. Gateway still checks its public catalog. Use a new directory when replacing weights behind the same model ID.
+- `estimated_usd` uses reported usage and bundled genai-prices data for direct hosted providers. Missing rates or usage, Vercel and local inference yield null. Verify charges with the provider. Rates, caching and account discounts can affect the bill.
+- Prediction caching is enabled by default. Use `--no-cache` or `cache=False` to bypass prediction reads and writes while reusing downloaded PDFs. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. The cache key includes the Pydantic AI version. Use a new directory when replacing weights behind the same model ID.
 - No automatic retries or provider fallback. A failed generation can still incur charges. Check the log before rerunning. The default strategy is `one-shot`. The reserved `per-page` and `multi-step` names stop before any request.

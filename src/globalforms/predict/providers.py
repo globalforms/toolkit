@@ -2,13 +2,20 @@
 from dataclasses import dataclass
 from pathlib import Path
 import os
-import sys
+import tomllib
 from typing import Literal
 
-import httpx
+from genai_prices import calc_price
+from pydantic_ai.usage import RequestUsage
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, PositiveInt
 
-GATEWAY = "https://ai-gateway.vercel.sh/v1"
+# Bind hosted credentials to their own endpoints. Custom servers opt in to a key.
+HOSTED = {
+    "google": ("https://generativelanguage.googleapis.com", "GOOGLE_API_KEY", "google"),
+    "anthropic": ("https://api.anthropic.com", "ANTHROPIC_API_KEY", "anthropic"),
+    "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY", "responses"),
+    "vercel": ("https://ai-gateway.vercel.sh/v1", "AI_GATEWAY_API_KEY", "chat"),
+}
 PORTS = {"omlx": 8000, "ollama": 11434, "vllm": 8000, "sglang": 30000}
 
 
@@ -17,7 +24,7 @@ class Settings(BaseModel):
     base_url: AnyHttpUrl
     api_key_env: str | None = None
     read_timeout_seconds: PositiveInt = 600
-    protocol: Literal["chat", "responses"] = "chat"
+    protocol: Literal["chat", "responses", "google", "anthropic"] = "chat"
     input: Literal["pdf", "image"] = "image"
     coordinates: Literal["normalized", "pixels", "points", "box_2d", "bbox_2d"] = "normalized"
     output: Literal["schema", "prompt"] = "prompt"
@@ -35,16 +42,31 @@ class Deployment:
     provider: str
     model: str
     settings: Settings
-    pricing: dict
 
-    def headers(self):
+    def api_key(self):
         env = self.settings.api_key_env
         if not env:
-            return {}
+            return None
         key = os.getenv(env)
         if not key:
             raise ValueError(f"Set {env} for {self.provider}")
-        return {"Authorization": f"Bearer {key}"}
+        return key
+
+    def price(self, usage):
+        # Never charge local deployments at a similarly named hosted model's rate.
+        if self.provider not in HOSTED or self.provider == "vercel":
+            return None
+        try:
+            return calc_price(usage, self.model, provider_id=self.provider)
+        except LookupError:
+            return None
+
+    @property
+    def pricing(self):
+        price = self.price(RequestUsage(input_tokens=1, output_tokens=1))
+        if price is None:
+            return {}
+        return {"input": str(price.input_price), "output": str(price.output_price)}
 
 
 def load_config(path):
@@ -52,10 +74,7 @@ def load_config(path):
         path = Path.home() / ".config/globalforms/config.toml"
         if not path.exists():
             return {}
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:
-        import tomli as tomllib
+
     with Path(path).open("rb") as stream:
         return tomllib.load(stream)
 
@@ -67,43 +86,42 @@ def resolve(model, config=None):
         provider, name = alias.pop("provider"), alias.pop("model")
     elif ":" in model:
         provider, name = model.split(":", 1)
+    elif "/" in model:
+        provider, name = "vercel", model
     else:
-        provider, name = "gateway", model
-    if not name or (provider == "gateway" and "/" not in name):
-        raise ValueError("Use creator/model for Gateway or provider:model for a deployment")
+        raise ValueError("Use provider:model or a configured alias")
+    if provider == "gateway":
+        provider = "vercel"
+    if not name or (provider == "vercel" and "/" not in name):
+        raise ValueError("Use vercel:creator/model or provider:model")
     profile = alias.pop("profile", None)
     profiles = {"qwen4-vl": {"input": "image", "coordinates": "normalized", "output": "prompt"}}
     if profile and profile not in profiles:
         raise ValueError(f"Unknown profile {profile}")
-    options = {**data.get("providers", {}).get(provider, {}), **profiles.get(profile, {}), **alias}
+    providers = data.get("providers", {})
+    defaults = providers.get("gateway", {}) if provider == "vercel" else {}
+    options = {**defaults, **providers.get(provider, {}), **profiles.get(profile, {}), **alias}
     if name.lower().startswith(("google/gemini-", "gemini-")):
         options.setdefault("coordinates", "box_2d")
-    if provider == "gateway":
+    if provider in HOSTED:
         if {"base_url", "api_key_env", "protocol"} & options.keys():
             raise ValueError("Use a separate provider name for custom endpoints")
-        response = httpx.get(GATEWAY + "/models", timeout=15)
-        response.raise_for_status()
-        item = next((m for m in response.json()["data"] if m["id"] == name), None)
-        if item is None:
-            raise ValueError(f"Unknown Gateway model {name}")
-        modalities = item.get("modalities", {})
-        inputs = modalities.get("input", [])
-        kind = options.pop("input", "pdf" if "pdf" in inputs else "image")
-        if kind not in inputs or "text" not in modalities.get("output", []):
-            raise ValueError(f"{name} must support {kind} input and text output")
-        options.setdefault("output", "schema" if "structured-output" in item.get("tags", []) else "prompt")
-        if kind == "pdf":
-            options.setdefault("coordinates", "points")
-        settings = Settings(base_url=GATEWAY, api_key_env="AI_GATEWAY_API_KEY",
-                            protocol="responses", input=kind, **options)
-        return Deployment(provider, name, settings, item.get("pricing") or {})
-    if provider in PORTS:
-        options.setdefault("base_url", f"http://127.0.0.1:{PORTS[provider]}/v1")
-    if not options.get("base_url"):
-        raise ValueError(f"Configure providers.{provider}.base_url")
+        url, env, protocol = HOSTED[provider]
+        options.update(base_url=url, api_key_env=env, protocol=protocol)
+        claude = provider == "anthropic" or (provider == "vercel" and name.startswith("anthropic/claude"))
+        options.setdefault("input", "image" if claude else "pdf")
+        # FormSpec uses dynamic keys, incompatible with strict closed-object schemas.
+        if provider == "google":
+            options.setdefault("output", "schema")
+        if claude and options["input"] == "image":
+            options.setdefault("coordinates", "pixels")
+    else:
+        if provider in PORTS:
+            options.setdefault("base_url", f"http://127.0.0.1:{PORTS[provider]}/v1")
+        if not options.get("base_url"):
+            raise ValueError(f"Configure providers.{provider}.base_url")
+        if options.get("protocol", "chat") not in ("chat", "responses"):
+            raise ValueError("Custom endpoints support chat or responses")
     if options.get("input") == "pdf":
         options.setdefault("coordinates", "points")
-    settings = Settings(**options)
-    if settings.input == "pdf" and settings.protocol != "responses":
-        raise ValueError("PDF input requires protocol = 'responses'")
-    return Deployment(provider, name, settings, {})
+    return Deployment(provider, name, Settings(**options))

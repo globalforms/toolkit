@@ -1,4 +1,5 @@
 """One-shot protocol checks with real fixture rasters and offline HTTP responses."""
+import asyncio
 import base64
 from contextlib import nullcontext
 from hashlib import sha256
@@ -7,12 +8,13 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-if any(find_spec(name) is None for name in ("httpx", "filelock", "pypdfium2", "PIL")):
+if any(find_spec(name) is None for name in ("pydantic_ai", "httpx", "filelock", "pypdfium2", "PIL")):
     raise unittest.SkipTest("Install the predict extra")
 
 import httpx
+import httpx2
 from typer.testing import CliRunner
 
 from globalforms.predict import predict, run
@@ -24,10 +26,6 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "locker"
 PDF = FIXTURE / "locker.pdf"
 
 
-def response(payload):
-    return httpx.Response(200, json=payload, request=httpx.Request("GET", "https://example.org"))
-
-
 class PredictionTests(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -37,42 +35,114 @@ class PredictionTests(unittest.TestCase):
         self.config = self.root / "config.toml"
         self.config.write_text("")
         self.spec = json.loads((FIXTURE / "reference.json").read_bytes())
-        self.model = dict(id="test/vlm", modalities=dict(input=["pdf", "image"], output=["text"]),
-                          tags=["structured-output"], pricing=dict(input="0.001", output="0.002"))
-        self.get = self.enter_patch(patch("httpx.get", return_value=response({"data": [self.model]})))
-        self.post = self.enter_patch(patch("httpx.post"))
-        self.enter_patch(patch.dict("os.environ", {"AI_GATEWAY_API_KEY": "hosted"}, clear=True))
+        self.post = Mock()
+        self.get = self.enter_patch(patch("httpx.get", side_effect=AssertionError))
+
+        async def respond(transport, request):
+            return self.post(str(request.url), headers=request.headers, json=json.loads(request.content),
+                             timeout=request.extensions["timeout"])
+
+        self.enter_patch(patch.object(httpx2.AsyncHTTPTransport, "handle_async_request", respond))
+        self.enter_patch(patch.dict("os.environ", {"AI_GATEWAY_API_KEY": "hosted", "GOOGLE_API_KEY": "google",
+                                                  "OPENAI_API_KEY": "openai", "ANTHROPIC_API_KEY": "claude"},
+                                    clear=True))
 
     def enter_patch(self, mock):
         self.addCleanup(mock.stop)
         return mock.start()
 
     def chat(self, reason="stop"):
-        self.post.return_value = response({"choices": [
-            {"message": {"content": json.dumps(self.spec)}, "finish_reason": reason}]})
+        self.post.return_value = httpx2.Response(200, json={
+            "id": "test", "model": "qwen", "object": "chat.completion", "created": 1,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": json.dumps(self.spec)},
+                         "finish_reason": reason}]})
 
-    def test_gateway_native_pdf(self):
-        self.post.return_value = response(dict(
-            status="completed", usage=dict(input_tokens=10, output_tokens=5),
-            output=[dict(type="message", content=[dict(type="output_text", text=json.dumps(self.spec))])]))
-        result = run(PDF, model="test/vlm", config=self.config)
+    def google(self, spec):
+        self.post.return_value = httpx2.Response(200, json={
+            "candidates": [{"content": {"role": "model", "parts": [{"text": json.dumps(spec)}]},
+                            "finishReason": "STOP"}],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 2}})
+
+    def test_vercel_is_optional(self):
+        self.chat()
+        result = run(PDF, model="vercel:test/vlm", config=self.config)
         self.assertEqual(self.spec, result.spec)
-        self.assertEqual("0.020", result.metrics["estimated_usd"])
+        self.assertIsNone(result.metrics["estimated_usd"])
         self.assertGreaterEqual(result.metrics["total_seconds"], result.metrics["request_seconds"])
         call = self.post.call_args
+        self.assertEqual(call.args[0], "https://ai-gateway.vercel.sh/v1/chat/completions")
         self.assertEqual("Bearer hosted", call.kwargs["headers"]["Authorization"])
-        part = call.kwargs["json"]["input"][0]["content"][0]
-        self.assertEqual(PDF.read_bytes(), base64.b64decode(part["file_data"].split(",")[1]))
+        self.assertIn("application/pdf", json.dumps(call.kwargs["json"]))
+        self.get.assert_not_called()
 
-    def test_catalog_image_and_text_only(self):
-        self.model["modalities"]["input"] = ["image"]
-        self.get.return_value = response({"data": [self.model]})
-        self.assertEqual("image", resolve("gateway:test/vlm", self.config).settings.input)
-        self.model["modalities"]["input"] = ["text"]
-        self.get.return_value = response({"data": [self.model]})
-        with self.assertRaises(ValueError):
-            predict(PDF, model="test/vlm", config=self.config)
+    def test_hosted_errors_do_not_retry(self):
+        for model in ["google:gemini-4-neon", "anthropic:claude-sonnet-4-6", "openai:gpt-6.1-sol"]:
+            with self.subTest(model=model):
+                self.post.reset_mock()
+                self.post.return_value = httpx2.Response(429, json={"error": {"message": "slow", "code": 429}})
+                with self.assertRaisesRegex(ValueError, "429"):
+                    predict(PDF, model=model, config=self.config)
+                self.post.assert_called_once()
+
+    def test_anthropic_direct_and_vercel_share_image_defaults(self):
+        # Pydantic AI consumes an SSE stream for large Anthropic output limits.
+        events = [
+            ("message_start", {"message": {"id": "test", "type": "message", "role": "assistant",
+                                           "model": "claude-sonnet-4-6", "content": [],
+                                           "usage": {"input_tokens": 10, "output_tokens": 0}}}),
+            ("content_block_start", {"index": 0, "content_block": {"type": "text", "text": ""}}),
+            ("content_block_delta", {"index": 0, "delta": {"type": "text_delta", "text": json.dumps(self.spec)}}),
+            ("content_block_stop", {"index": 0}),
+            ("message_delta", {"delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 20}}),
+            ("message_stop", {}),
+        ]
+        data = "".join(f"event: {kind}\ndata: {json.dumps(dict(type=kind, **body))}\n\n" for kind, body in events)
+        self.post.return_value = httpx2.Response(200, text=data, headers={"content-type": "text/event-stream"})
+        result = run(PDF, model="anthropic:claude-sonnet-4-6", config=self.config)
+        call = self.post.call_args
+        self.assertEqual(call.args[0], "https://api.anthropic.com/v1/messages")
+        self.assertEqual(call.kwargs["headers"]["authorization"], "Bearer claude")
+        self.assertEqual(result.metrics["coordinates"], "pixels")
+        part = call.kwargs["json"]["messages"][0]["content"][1]
+        self.assertEqual(base64.b64decode(part["source"]["data"]), render_pdf(PDF)[0].png)
+        via_gateway = resolve("vercel:anthropic/claude-sonnet-4-6", self.config)
+        self.assertEqual(via_gateway.settings.coordinates, "pixels")
+        self.assertEqual(via_gateway.settings.input, "image")
+
+    def test_no_catalog_or_inference_for_inspection(self):
+        result = CliRunner().invoke(app, ["inspect", "google:gemini-4-neon", "--config", str(self.config)])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(json.loads(result.stdout)["settings"]["input"], "pdf")
+        self.get.assert_not_called()
         self.post.assert_not_called()
+
+    def test_qwen_wire_and_model_cache_identity(self):
+        self.config.write_text('[providers.ollama]\ncoordinates="bbox_2d"')
+        self.spec = self.corner_spec("bbox_2d")
+        self.chat()
+        for name in ("qwen4:a", "qwen4:b"):
+            run(PDF, model="ollama:" + name, config=self.config)
+            call = self.post.call_args
+            body = call.kwargs["json"]
+            self.assertEqual(body["model"], name)
+            self.assertNotIn("max_tokens", body)
+            self.assertNotIn("response_format", body)
+            system, user = body["messages"]
+            self.assertIn("bbox_2d", system["content"])
+            for index, page in enumerate(render_pdf(PDF)):
+                data = user["content"][2 * index + 1]["image_url"]["url"]
+                self.assertEqual(base64.b64decode(data.split(",")[1]), page.png)
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_sync_prediction_inside_notebook_loop(self):
+        self.chat()
+
+        async def notebook():
+            return run(PDF, model="ollama:qwen", config=self.config)
+
+        result = asyncio.run(notebook())
+        self.assertEqual(result.metrics["finish_reason"], "stop")
+        self.post.assert_called_once()
 
     def test_local_alias_and_cache(self):
         self.config.write_text('[providers.omlx]\nbase_url="http://localhost:9000/v1"\n'
@@ -89,7 +159,7 @@ class PredictionTests(unittest.TestCase):
         self.post.assert_called_once()
         call = self.post.call_args
         self.assertEqual("http://localhost:9000/v1/chat/completions", call.args[0])
-        self.assertEqual({}, call.kwargs["headers"])
+        self.assertNotIn("authorization", call.kwargs["headers"])
         system, user = call.kwargs["json"]["messages"]
         self.assertIn("0–1000", system["content"])
         self.assertNotIn("top-left PDF points", system["content"])
@@ -139,7 +209,7 @@ class PredictionTests(unittest.TestCase):
             predict(PDF, model="vllm:qwen", config=self.config)
 
     def test_gateway_key_cannot_be_redirected(self):
-        self.config.write_text('[providers.gateway]\nbase_url="http://localhost:9000/v1"')
+        self.config.write_text('[providers.vercel]\nbase_url="http://localhost:9000/v1"')
         with self.assertRaises(ValueError):
             predict(PDF, model="test/vlm", config=self.config)
         self.post.assert_not_called()
@@ -152,18 +222,19 @@ class PredictionTests(unittest.TestCase):
         self.chat()
         with patch.dict("os.environ", {"LOCAL_TEST_KEY": "local"}):
             predict(PDF, model="omlx:test", config=self.config)
-        self.assertEqual({"Authorization": "Bearer local"}, self.post.call_args.kwargs["headers"])
+        self.assertEqual("Bearer local", self.post.call_args.kwargs["headers"]["Authorization"])
 
     def test_custom_responses_pixels(self):
         self.config.write_text('[providers.lab]\nbase_url="http://localhost:9000/v1"\n'
                                'protocol="responses"\ncoordinates="pixels"')
-        self.post.return_value = response(dict(
-            status="completed", output=[dict(type="message", content=[
-                dict(type="output_text", text=json.dumps(self.spec))])]))
+        self.post.return_value = httpx2.Response(200, json=dict(
+            id="resp", model="test", created_at=1, status="completed", output=[dict(type="message", role="assistant", id="msg", content=[
+                dict(type="output_text", annotations=[], text=json.dumps(self.spec))])]))
         spec = predict(PDF, model="lab:test", config=self.config)
         body = self.post.call_args.kwargs["json"]
-        self.assertIn("image pixels", body["instructions"])
-        self.assertEqual("input_image", body["input"][0]["content"][1]["type"])
+        self.assertIs(body["store"], False)
+        self.assertIn("image pixels", json.dumps(body))
+        self.assertEqual("input_image", body["input"][-1]["content"][1]["type"])
         box = self.spec["regions"]["locker_box"]["bbox"]
         self.assertEqual(render_pdf(PDF)[1].to_pdf_points(box), spec["regions"]["locker_box"]["bbox"])
 
@@ -274,12 +345,8 @@ class PredictionTests(unittest.TestCase):
         return raw
 
     def test_gemini_pdf_corners_without_rasterization(self):
-        self.model["id"] = "google/gemini-4-neon"
-        self.get.return_value = response({"data": [self.model]})
-        raw = self.corner_spec("box_2d")
-        self.post.return_value = response(dict(status="completed", output=[
-            dict(type="message", content=[dict(type="output_text", text=json.dumps(raw))])]))
-        kwargs = dict(model=self.model["id"], config=self.config)
+        self.google(self.corner_spec("box_2d"))
+        kwargs = dict(model="google:gemini-4-neon", config=self.config)
         with patch("globalforms.predict.documents.render_pdf", side_effect=AssertionError):
             result = run(PDF, **kwargs)
             replay = run(PDF, **kwargs)
@@ -288,15 +355,19 @@ class PredictionTests(unittest.TestCase):
         self.assertEqual(result.metrics["coordinates"], "box_2d")
         self.assertEqual(result.spec["schemaVersion"], "pilot-2")
         body = self.post.call_args.kwargs["json"]
-        part, = body["input"][0]["content"]
-        self.assertEqual(base64.b64decode(part["file_data"].split(",")[1]), PDF.read_bytes())
-        self.assertIn("box_2d [ymin, xmin, ymax, xmax]", body["instructions"])
-        schema = body["text"]["format"]["schema"]
+        self.assertEqual(self.post.call_args.kwargs["headers"]["x-goog-api-key"], "google")
+        self.assertEqual(result.metrics["output_tokens"], 7)
+        self.assertIsNotNone(result.metrics["estimated_usd"])
+        part, = body["contents"][0]["parts"]
+        self.assertEqual(base64.urlsafe_b64decode(part["inlineData"]["data"]), PDF.read_bytes())
+        instructions = body["systemInstruction"]["parts"][0]["text"]
+        self.assertIn("box_2d [ymin, xmin, ymax, xmax]", instructions)
+        schema = body["generationConfig"]["responseJsonSchema"]
         self.assertNotIn("schemaVersion", json.dumps(body))
         anchor = schema["$defs"]["Anchor"]
         self.assertEqual(set(anchor["properties"]), {"page", "box_2d"})
         self.assertEqual(anchor["required"], ["page", "box_2d"])
-        self.assertIn(anchor["description"], body["instructions"])
+        self.assertIn(anchor["description"], instructions)
         self.assertEqual(anchor["properties"]["box_2d"]["items"]["maximum"], 1000)
         pages = render_pdf(PDF)
         for group in ("regions", "evidence"):
@@ -338,26 +409,23 @@ class PredictionTests(unittest.TestCase):
         for model, key, order in (("lab:gemini-3.8-flash", "box_2d", "ymin, xmin, ymax, xmax"),
                                   ("ollama:qwen4:35b-a3b", "bbox_2d", "xmin, ymin, xmax, ymax")):
             request, frames = prepare(PDF.read_bytes(), resolve(model, self.config))
-            system, user = request["messages"]
-            self.assertIn(f"{key} [{order}]", system["content"])
-            self.assertNotIn("schemaVersion", system["content"])
+            self.assertIn(f"{key} [{order}]", request.prompt)
+            self.assertNotIn("schemaVersion", request.prompt)
             self.assertEqual(len(frames), len(render_pdf(PDF)))
-            self.assertEqual(user["content"][1]["type"], "image_url")
+            self.assertEqual(request.content[1].data, render_pdf(PDF)[0].png)
 
     def test_gemini_override_and_cache_contract(self):
-        self.model["id"] = "google/gemini-3.8-flash"
-        self.get.return_value = response({"data": [self.model]})
-        self.config.write_text('[providers.gateway]\ncoordinates="points"')
+        model = "google:gemini-3.8-flash"
+        self.config.write_text('[providers.google]\ncoordinates="points"')
         self.spec["schemaVersion"] = "2.0.0"
-        self.post.return_value = response(dict(status="completed", output=[
-            dict(type="message", content=[dict(type="output_text", text=json.dumps(self.spec))])]))
-        result = run(PDF, model=self.model["id"], config=self.config)
+        self.google(self.spec)
+        result = run(PDF, model=model, config=self.config)
         self.assertEqual(result.metrics["coordinates"], "points")
         self.assertEqual(result.spec["schemaVersion"], "pilot-2")
-        self.assertIn("PDF points", self.post.call_args.kwargs["json"]["instructions"])
+        self.assertIn("PDF points", json.dumps(self.post.call_args.kwargs["json"]))
         self.config.write_text("")
         with self.assertRaisesRegex(ValueError, "box_2d"):
-            run(PDF, model=self.model["id"], config=self.config)
+            run(PDF, model=model, config=self.config)
         self.assertEqual(self.post.call_count, 2)
 
     def test_long_local_reads_and_cache(self):
@@ -365,7 +433,7 @@ class PredictionTests(unittest.TestCase):
         self.config.write_text('[providers.ollama]\nread_timeout_seconds=900')
         kwargs = dict(model="ollama:qwen4:35b-a3b", config=self.config)
         run(PDF, **kwargs)
-        self.assertEqual(self.post.call_args.kwargs["timeout"].read, 900)
+        self.assertEqual(self.post.call_args.kwargs["timeout"]["read"], 900)
         self.config.write_text("")
         self.assertTrue(run(PDF, **kwargs).metrics["cache_hit"])
         self.assertEqual(resolve(kwargs["model"], self.config).settings.read_timeout_seconds, 600)
