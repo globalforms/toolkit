@@ -76,8 +76,8 @@ The saved Track A prediction scores 100% geometry and joint-field F1. The recove
 See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. For hosted inference, create a [Gateway key](https://vercel.com/docs/ai-gateway/authentication-and-byok) and export `AI_GATEWAY_API_KEY`. Inspection is free of inference charges. Prediction sends the PDF to the hosted service and can incur charges.
 
 ```sh
-uv run --locked --extra predict globalforms inspect openai/gpt-5.4
-uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model openai/gpt-5.4 > prediction.json
+uv run --locked --extra predict globalforms inspect google/gemini-4-neon
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf --model google/gemini-4-neon > prediction.json
 ```
 
 ### Generate with Gateway

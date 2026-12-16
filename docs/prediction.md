@@ -12,10 +12,10 @@ document to one endpoint. Use a public fixture first.
 
 ```sh
 export AI_GATEWAY_API_KEY='replace-with-your-key'
-uv run --locked --extra predict globalforms inspect openai/gpt-5.4
+uv run --locked --extra predict globalforms inspect google/gemini-4-neon
 mkdir -p output
 uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
-  --model openai/gpt-5.4 > output/spec.json
+  --model google/gemini-4-neon > output/spec.json
 uv run --locked python examples/vercel-gateway/score.py output/spec.json fixtures/locker/review.json
 ```
 
@@ -26,7 +26,7 @@ base64 PDF through Responses. Image-only vision models receive one PNG per page.
 Text-only models are rejected. The catalog describes advertised capabilities.
 Check output against the document, especially when switching providers.
 
-For Gemini, try `globalforms inspect google/gemini-2.5-flash`. When the
+Another PDF-capable option is `google/gemini-3.8-flash`. When the
 selected input is `pdf`, the toolkit sends the original PDF inline as a
 base64 `input_file` through Gateway. It does not create a reusable Google
 Files API upload or add widget hints. The model must return PDF-point boxes.
@@ -115,7 +115,7 @@ from globalforms.predict import predict, run
 
 # Choose one of these calls. Each generates a prediction.
 spec = predict("form.pdf", model="local")
-result = run("form.pdf", model="openai/gpt-5.4")
+result = run("form.pdf", model="google/gemini-4-neon")
 print(result.metrics)
 spec = result.spec
 ```
