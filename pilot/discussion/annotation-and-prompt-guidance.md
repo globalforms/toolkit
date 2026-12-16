@@ -1,6 +1,6 @@
 # Track A annotation and prompt guidance
 
-Proposed conventions for annotators, reviewers, and model prompts in the [five-form audit](https://github.com/globalforms/toolkit/issues/6). The examples are fictional. The [FormSpec schema](../../src/globalforms/spec.py) defines the wire format.
+Proposed conventions for annotators, reviewers, and model prompts in the [five-form audit](https://github.com/globalforms/toolkit/issues/6). The FormSpec snippets are illustrative. The [FormSpec schema](../../src/globalforms/spec.py) defines the wire format.
 
 ## Annotate the prompt and answer area
 
@@ -29,6 +29,22 @@ For new annotations, should we prefer the aligned column or use all the
 blank space after each label? This choice affects reference box widths,
 especially for Dirección. The proposed judgments apply to human review
 and leave Track A scoring unchanged.
+
+### How tall should the answer box be inside a printed cell?
+
+In field 41, the Spanish taxpayer ID prompt wraps across four lines.
+The last line ends with “de contribuyente”, leaving room to write to its right.
+
+- **Green is too shallow.** It spans nearly the full cell width but captures
+  only a thin strip along the bottom. A line of digits would barely fit.
+- **Red is closer.** It uses the space beside the last line, but its bottom
+  edge crosses the printed rule into the next row.
+
+**Proposal for review.** Start just after “de contribuyente” and use the
+available height beside that line. Keep the top clear of the text above
+and stop inside the right and bottom borders. A reviewer should be able
+to fit a line of digits inside the region without writing over the prompt
+or into the next cell.
 
 ### Bilingual label
 
