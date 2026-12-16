@@ -8,7 +8,7 @@ from platformdirs import user_data_path
 
 from globalforms.source_pdf import cache_root as resolve_cache_root
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 CHECKOUT = ROOT if (ROOT / "pyproject.toml").is_file() and (ROOT / "src/globalforms").is_dir() else None
 
 

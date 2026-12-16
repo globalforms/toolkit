@@ -73,6 +73,8 @@ The saved Track A prediction scores 100% geometry and joint-field F1. The recove
 
 ### Predict with a hosted or local model
 
+On Apple silicon, you can also [generate and cache DocLang pages locally](docs/doclang.md).
+
 See the [one-shot prediction guide](docs/prediction.md) for Python, local servers, credentials, pricing and latency. Prediction uses Python 3.11+ and Pydantic AI. Export only the key for your chosen provider, such as `GOOGLE_API_KEY` for Gemini. Inspection runs offline. Hosted prediction sends the document to the selected service and can incur charges.
 
 ```sh

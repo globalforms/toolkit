@@ -1,26 +1,12 @@
-"""Atomic writes and per-request locking shared by both prediction tracks."""
+"""Per-request locking shared by both prediction tracks."""
 from contextlib import contextmanager
 import hashlib
 from importlib.metadata import version
 import json
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from filelock import FileLock
 
 from .documents import VERSION
-
-
-def atomic_write(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle = NamedTemporaryFile(dir=path.parent, delete=False)
-    pending = Path(handle.name)
-    try:
-        with handle:
-            handle.write(data)
-        pending.replace(path)
-    finally:
-        pending.unlink(missing_ok=True)
 
 
 @contextmanager

@@ -1,22 +1,29 @@
 import json
-from enum import StrEnum
+from enum import Enum
 from time import perf_counter
 from pathlib import Path
 from typing import Optional
 
 import typer
 
-from .api import run
-from .options import Strategy
-from .providers import resolve
 from .paths import new_run_dir
 
 app = typer.Typer(add_completion=False, pretty_exceptions_show_locals=False)
 
 
+def _prediction_api():
+    try:
+        from .predict import run
+        from .predict.providers import resolve
+    except ImportError as exc:
+        raise typer.BadParameter("Prediction requires Python 3.11+ and the predict extra") from exc
+    return run, resolve
+
+
 @app.command()
 def inspect(model: str, config: Optional[Path] = None):
     """Show the selected contract and published rates without sending a document."""
+    _, resolve = _prediction_api()
     try:
         deployment = resolve(model, config)
     except (ValueError, KeyError, OSError) as exc:
@@ -26,7 +33,7 @@ def inspect(model: str, config: Optional[Path] = None):
                                pricing=deployment.pricing), indent=2))
 
 
-class MetricsMode(StrEnum):
+class MetricsMode(str, Enum):
     readable = "readable"
     json = "json"
     off = "off"
@@ -75,13 +82,14 @@ def save_run(folder, values, spec=None):
 
 @app.command()
 def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optional[Path] = None,
-            strategy: Strategy = Strategy.ONE_SHOT,
+            strategy: str = "one-shot",
             cache_dir: Optional[Path] = typer.Option(None, help="Cache root (default: toolkit/output/cache)."),
             no_cache: bool = typer.Option(False, "--no-cache", help="Skip prediction cache reads and writes."),
             output_dir: Optional[Path] = typer.Option(None, help="Parent for run folders (default: toolkit/output/runs)."),
             refresh_pdf: bool = typer.Option(False, "--refresh-pdf", help="Download the URL again."),
             metrics: MetricsMode = MetricsMode.readable):
     """Predict from a PDF path or HTTP(S) URL. Print FormSpec JSON to stdout and metrics to stderr."""
+    run, _ = _prediction_api()
     start = perf_counter()
     try:
         folder = new_run_dir(model, output_dir)
@@ -104,3 +112,19 @@ def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optiona
     if metrics != MetricsMode.off:
         typer.echo(json.dumps(values) if metrics == MetricsMode.json else summary, err=True)
     typer.echo(json.dumps(result.spec))
+
+
+@app.command()
+def doclang(pdf: str, cache_dir: Optional[Path] = None,
+            refresh_pdf: bool = typer.Option(False, "--refresh-pdf", help="Download the URL again.")):
+    """Convert a PDF path or URL to cached DocLang pages and print the manifest path."""
+    try:
+        from .doclang import generate_doclang
+    except ImportError as exc:
+        raise typer.BadParameter("Use Python 3.12 with --extra doclang") from exc
+
+    try:
+        typer.echo(str(generate_doclang(pdf, cache_dir=cache_dir, refresh_pdf=refresh_pdf)))
+    except (ValueError, RuntimeError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc

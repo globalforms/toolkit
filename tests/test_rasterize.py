@@ -1,5 +1,6 @@
 """Rasterizer checks: crop-frame exactness, rotation guard, page selection, determinism."""
 
+from importlib.util import find_spec
 from pathlib import Path
 import struct
 import unittest
@@ -45,6 +46,25 @@ def png_size(png):
     return struct.unpack(">II", png[16:24])
 
 
+class GeometryTests(unittest.TestCase):
+    def test_transforms_round_trip_to_float_precision_and_normalize(self):
+        page = RenderedPage(1, b"", (440.0, 300.0), (1200, 819))
+        box = [12.5, 37.25, 100.0, 24.5]
+        for got, want in zip(page.to_pdf_points(page.to_image_points(box)), box):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+        normalized = [v / s * 1000 for v, s in zip(box, (440.0, 300.0, 440.0, 300.0))]
+        for got, want in zip(page.normalized_to_points(normalized), box):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+
+    def test_default_max_edge_matches_fixtures_convention(self):
+        self.assertEqual(DEFAULT_MAX_EDGE_PX, 1200)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+@unittest.skipUnless(find_spec("pypdfium2") and find_spec("PIL"), "Install the raster extra")
 class RasterizeTests(unittest.TestCase):
     def test_cropbox_frame_maps_drawn_rect_to_expected_points(self):
         (page,) = render_pdf(synthetic_pdf())
@@ -63,15 +83,6 @@ class RasterizeTests(unittest.TestCase):
         mapped = page.to_pdf_points(measured)
         for got, want in zip(mapped, [19.0, 59.0, 102.0, 62.0]):
             self.assertAlmostEqual(got, want, delta=0.5)
-
-    def test_transforms_round_trip_to_float_precision_and_normalize(self):
-        page = RenderedPage(1, b"", (440.0, 300.0), (1200, 819))
-        box = [12.5, 37.25, 100.0, 24.5]
-        for got, want in zip(page.to_pdf_points(page.to_image_points(box)), box):
-            self.assertAlmostEqual(got, want, delta=1e-9)
-        normalized = [v / s * 1000 for v, s in zip(box, (440.0, 300.0, 440.0, 300.0))]
-        for got, want in zip(page.normalized_to_points(normalized), box):
-            self.assertAlmostEqual(got, want, delta=1e-9)
 
     def test_pdf_metadata_matches_the_raster_frame(self):
         self.assertEqual(pdf_page_sizes(synthetic_pdf()), [(200.0, 150.0)])
@@ -113,10 +124,3 @@ class RasterizeTests(unittest.TestCase):
             self.assertEqual(png_size(page.png), page.image_size)
             self.assertGreater(min(page.size_pts), 0)
             self.assertTrue(page.data_url().startswith("data:image/png;base64,"))
-
-    def test_default_max_edge_matches_fixtures_convention(self):
-        self.assertEqual(DEFAULT_MAX_EDGE_PX, 1200)
-
-
-if __name__ == "__main__":
-    unittest.main()

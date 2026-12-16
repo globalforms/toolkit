@@ -11,14 +11,22 @@ dependencies = [
 ]
 
 [project.scripts]
-globalforms = "globalforms.predict.cli:app"
+globalforms = "globalforms.cli:app"
 
 [project.optional-dependencies]
+pdf = [
+    "globalforms-metric-pilot[raster]",
+    "httpx2>=2.18,<3; python_version >= '3.11'",
+    "filelock>=3.16,<4",
+]
+doclang = [
+    "globalforms-metric-pilot[pdf]",
+    "mlx-vlm>=0.8.1,<0.9; sys_platform == 'darwin' and platform_machine == 'arm64' and python_version >= '3.11' and python_version < '3.15'",
+]
 predict = [
     "pydantic-ai-slim[google,anthropic,openai]>=2.81,<3; python_version >= '3.11'",
-    "httpx2>=2.18,<3; python_version >= '3.11'",
+    "globalforms-metric-pilot[pdf]",
     "genai-prices>=0.3,<1; python_version >= '3.11'",
-    "filelock>=3.16,<4", "pypdfium2>=5,<6", "pillow>=10,<13",
 ]
 raster = ["pypdfium2>=5,<6", "pillow>=10,<13"]
 notebook = ["jupyterlab>=4,<5", "nbconvert>=7,<8", "matplotlib>=3.8,<4"]
