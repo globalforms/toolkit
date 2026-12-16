@@ -1,0 +1,23 @@
+# Replace the model IDs with ones available on your account or server.
+# No credentials belong in this file.
+[models.local]
+provider = "ollama"
+model = "qwen3-vl:8b"
+input = "image"
+coordinates = "normalized"
+output = "prompt"
+read_timeout_seconds = 900
+
+[models.gemini_png]
+provider = "google"
+model = "gemini-3.5-flash-lite"
+input = "image"
+coordinates = "box_2d"
+output = "schema"
+
+[providers.lab]
+base_url = "http://127.0.0.1:9000/v1"
+protocol = "responses"
+input = "pdf"
+coordinates = "points"
+output = "prompt"

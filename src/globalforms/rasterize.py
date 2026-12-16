@@ -56,6 +56,25 @@ class RenderedPage:
         return "data:image/png;base64," + base64.b64encode(self.png).decode("ascii")
 
 
+def _page_size(page, number):
+    rotation = page.get_rotation()
+    if rotation:
+        raise ValueError(
+            f"Expected an unrotated page {number} of the PDF, got /Rotate {rotation}")
+    size_pts = tuple(float(value) for value in page.get_size())
+    if min(size_pts) <= 0:
+        raise ValueError(f"Page {number} has a degenerate CropBox {size_pts}")
+    return size_pts
+
+
+def pdf_page_sizes(pdf: str | Path | bytes) -> list[tuple[float, float]]:
+    """Read the same page geometry as render_pdf without creating any bitmaps."""
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument(pdf) as document:
+        return [_page_size(document[i], i + 1) for i in range(len(document))]
+
+
 def render_pdf(pdf: str | Path | bytes, *, max_edge_px: int = DEFAULT_MAX_EDGE_PX,
                dpi: float | None = None, pages: Iterable[int] | None = None) -> list[RenderedPage]:
     """Rasterize pages (one-based ``pages``, default all) to PNG rasters.
@@ -87,13 +106,7 @@ def render_pdf(pdf: str | Path | bytes, *, max_edge_px: int = DEFAULT_MAX_EDGE_P
             if not isinstance(number, int) or not 1 <= number <= total:
                 raise ValueError(f"Page {number!r} is outside 1..{total} of the PDF")
             page = document[number - 1]
-            rotation = page.get_rotation()
-            if rotation:
-                raise ValueError(
-                    f"Expected an unrotated page {number} of the PDF, got /Rotate {rotation}")
-            size_pts = tuple(float(value) for value in page.get_size())
-            if min(size_pts) <= 0:
-                raise ValueError(f"Page {number} has a degenerate CropBox {size_pts}")
+            size_pts = _page_size(page, number)
             scale = dpi / 72 if dpi else max_edge_px / max(size_pts)
             bitmap = page.render(scale=scale)
             try:

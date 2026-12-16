@@ -10,8 +10,16 @@ dependencies = [
     "typer>=0.16,<1",
 ]
 
+[project.scripts]
+globalforms = "globalforms.cli:main"
+
 [project.optional-dependencies]
-gateway = ["openai>=2,<3", "filelock>=3.16,<4"]
+predict = [
+    "pydantic-ai-slim[google,anthropic,openai]>=2.81,<3; python_version >= '3.11'",
+    "httpx2>=2.18,<3; python_version >= '3.11'",
+    "genai-prices>=0.3,<1; python_version >= '3.11'",
+    "filelock>=3.16,<4", "pypdfium2>=5,<6", "pillow>=10,<13",
+]
 raster = ["pypdfium2>=5,<6", "pillow>=10,<13"]
 notebook = ["jupyterlab>=4,<5", "nbconvert>=7,<8", "matplotlib>=3.8,<4"]
 
