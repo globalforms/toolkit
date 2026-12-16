@@ -12,6 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 gateway = ["openai>=2,<3", "filelock>=3.16,<4"]
+raster = ["pypdfium2>=5,<6", "pillow>=10,<13"]
 notebook = ["jupyterlab>=4,<5", "nbconvert>=7,<8", "matplotlib>=3.8,<4"]
 
 [build-system]
