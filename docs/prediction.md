@@ -15,7 +15,7 @@ export AI_GATEWAY_API_KEY='replace-with-your-key'
 uv run --locked --extra predict globalforms inspect openai/gpt-5.4
 mkdir -p output
 uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
-  --model openai/gpt-5.4 > output/spec.json 2> output/run.log
+  --model openai/gpt-5.4 > output/spec.json
 uv run --locked python examples/vercel-gateway/score.py output/spec.json fixtures/locker/review.json
 ```
 
@@ -25,6 +25,32 @@ input to send. Models advertising PDF support receive the original bytes as a
 base64 PDF through Responses. Image-only vision models receive one PNG per page.
 Text-only models are rejected. The catalog describes advertised capabilities.
 Check output against the document, especially when switching providers.
+
+For Gemini, try `globalforms inspect google/gemini-2.5-flash`. When the
+selected input is `pdf`, the toolkit sends the original PDF inline as a
+base64 `input_file` through Gateway. It does not create a reusable Google
+Files API upload or add widget hints. The model must return PDF-point boxes.
+
+## Predict from a URL
+
+Pass an HTTP(S) URL as a string to `predict`, `run` or the CLI. Quote URLs
+in the shell. The toolkit downloads the file locally and sends the prepared
+document to the chosen model. The model never needs access to the URL.
+
+```sh
+uv run --locked --extra predict globalforms predict "$PDF_URL" \
+  --model local --cache-dir output/predict-cache > output/spec.json
+```
+
+Downloads are limited to 100 MiB and stored in plaintext under
+`pdfs/<content-sha256>/source.pdf`. The cache root defaults to the platform's
+GlobalForms cache. Set `GLOBALFORMS_CACHE_DIR` or pass `--cache-dir` to override
+it. Explicit cache directories also enable prediction caching.
+
+A hash of the URL points to the content hash. Subsequent runs verify the bytes
+and reuse them without contacting the source. Use `--refresh-pdf` or
+`refresh_pdf=True` to check a changed URL. Identical bytes can still reuse a
+cached prediction. The downloaded PDF remains cached even if inference fails.
 
 ## Local quick start
 
@@ -94,11 +120,15 @@ print(result.metrics)
 spec = result.spec
 ```
 
-The CLI writes the FormSpec to stdout and metrics to stderr on success.
+The CLI writes only the FormSpec to stdout. On success it automatically shows
+a readable summary on stderr, including the PDF hash, request time, tokens
+and estimated cost when available. Choose `--metrics json` for scripts or
+`--metrics off` to hide the summary. In JSON, `pdf_cache_hit` describes the
+download (null for local inputs) and `cache_hit` describes prediction replay.
 `inspect` shows settings and published pricing without generating a prediction.
 For local models it reads configuration only.
 
 - `request_seconds` measures wall time through receipt of the full response, including network and queue time. `total_seconds` also includes model resolution, document preparation, validation and cache work. For a latency comparison use the same documents, separate cold starts and report median and p95 over repeated uncached runs.
 - `estimated_usd` multiplies reported token counts by the catalog's base input and output rates per token. Missing rates or usage produce null. Tiers, caching, routing and additional fees can change the charge. Check [Gateway usage and request logs](https://vercel.com/academy/ai-gateway/see-your-spend) for billed cost and server latency. Self-hosted hardware costs are outside this estimate.
-- Caching is opt-in with `--cache-dir output/predict-cache` or `cache_dir=...`. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. Gateway still checks its public catalog. Use a new directory when replacing weights behind the same model ID.
+- Prediction caching is opt-in with `--cache-dir output/predict-cache` or `cache_dir=...`. Successful specs are stored in plaintext. Cache hits skip generation and have null request time and cost. Gateway still checks its public catalog. Use a new directory when replacing weights behind the same model ID.
 - No automatic retries or provider fallback. A failed generation can still incur charges. Check the log before rerunning. The default strategy is `one-shot`. The reserved `per-page` and `multi-step` names stop before any request.

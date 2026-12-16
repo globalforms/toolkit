@@ -13,6 +13,7 @@ import httpx
 from .documents import prepare, normalize
 from .providers import resolve
 from .strategies import check
+from .sources import read_source
 
 
 @dataclass
@@ -61,15 +62,16 @@ def dispatch(deployment, request, metrics):
 
 
 def run(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot",
-        cache_dir=None) -> Prediction:
+        cache_dir=None, refresh_pdf=False) -> Prediction:
     """Return a validated FormSpec and measurements for this invocation."""
     check(strategy)
     start = perf_counter()
     deployment = resolve(model, config)
     settings = deployment.settings
-    data = pdf if isinstance(pdf, bytes) else Path(pdf).read_bytes()
+    data, pdf_hit = read_source(pdf, cache_dir, refresh_pdf)
     request, pages = prepare(data, deployment)
-    metrics = dict(provider=deployment.provider, model=deployment.model, protocol=settings.protocol,
+    metrics = dict(pdf_sha256=hashlib.sha256(data).hexdigest(), pdf_cache_hit=pdf_hit,
+                   provider=deployment.provider, model=deployment.model, protocol=settings.protocol,
                    input=settings.input, cache_hit=False, request_seconds=None, estimated_usd=None)
 
     def generate():
@@ -82,7 +84,7 @@ def run(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot"
         key = hashlib.sha256(data)
         key.update(json.dumps([deployment.provider, settings.model_dump(mode="json"), request],
                               sort_keys=True).encode())
-        path = Path(cache_dir) / (key.hexdigest() + ".json")
+        path = Path(cache_dir).expanduser() / (key.hexdigest() + ".json")
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with FileLock(str(path) + ".lock"):
             if path.exists():
@@ -98,6 +100,7 @@ def run(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot"
 
 
 def predict(pdf: str | Path | bytes, *, model: str, config=None, strategy="one-shot",
-            cache_dir=None) -> dict:
+            cache_dir=None, refresh_pdf=False) -> dict:
     """Return the pilot-2 FormSpec as a JSON-compatible dictionary."""
-    return run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir).spec
+    return run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
+               refresh_pdf=refresh_pdf).spec

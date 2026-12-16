@@ -1,5 +1,7 @@
 """One-shot protocol checks with real fixture rasters and offline HTTP responses."""
 import base64
+from contextlib import nullcontext
+from hashlib import sha256
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -103,7 +105,17 @@ class PredictionTests(unittest.TestCase):
                                           "--config", str(self.config)])
         self.assertEqual(0, result.exit_code, result.output)
         self.assertEqual("pilot-2", json.loads(result.stdout)["schemaVersion"])
-        self.assertEqual("qwen:8b", json.loads(result.stderr)["model"])
+        self.assertIn("ollama:qwen:8b", result.stderr)
+        self.assertIn("Request", result.stderr)
+        self.assertIn("unavailable", result.stderr)
+        for mode in ("json", "off"):
+            result = CliRunner().invoke(app, ["predict", str(PDF), "--model", "ollama:qwen:8b",
+                                              "--config", str(self.config), "--metrics", mode])
+            self.assertEqual(0, result.exit_code, result.output)
+            if mode == "json":
+                self.assertEqual("qwen:8b", json.loads(result.stderr)["model"])
+            else:
+                self.assertEqual("", result.stderr)
 
     def test_stubs_are_offline(self):
         for strategy in ("multi-step", "per-page"):
@@ -153,3 +165,50 @@ class PredictionTests(unittest.TestCase):
         self.assertEqual("input_image", body["input"][0]["content"][1]["type"])
         box = self.spec["regions"]["locker_box"]["bbox"]
         self.assertEqual(render_pdf(PDF)[1].to_pdf_points(box), spec["regions"]["locker_box"]["bbox"])
+
+    def test_cli_url_hash_cache_and_refresh(self):
+        self.chat()
+        data = PDF.read_bytes()
+        digest = sha256(data).hexdigest()
+        url = "https://example.org/form?token=private"
+        args = ["predict", url, "--model", "ollama:test", "--config", str(self.config),
+                "--metrics", "json", "--cache-dir", str(self.root)]
+        def pdf_response(*args, **kwargs):
+            return nullcontext(httpx.Response(200, content=data, request=httpx.Request("GET", url)))
+        with patch("httpx.stream", side_effect=pdf_response) as download:
+            for extra, hit in [([], False), ([], True), (["--refresh-pdf"], False)]:
+                result = CliRunner().invoke(app, args + extra)
+                self.assertEqual(0, result.exit_code, result.output)
+                metrics = json.loads(result.stderr)
+                self.assertEqual(digest, metrics["pdf_sha256"])
+                self.assertEqual(hit, metrics["pdf_cache_hit"])
+                self.assertNotIn("private", result.stderr)
+            self.assertEqual(2, download.call_count)
+        self.post.assert_called_once()
+        self.assertNotIn("private", str(self.post.call_args))
+        path = self.root / "pdfs" / digest / "source.pdf"
+        self.assertEqual(data, path.read_bytes())
+        path.write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            run(url, model="ollama:test", config=self.config, cache_dir=self.root)
+
+    def test_reject_non_pdf_without_generation(self):
+        url = "https://example.org/not-a-form"
+        html = httpx.Response(200, content=b"<html>", request=httpx.Request("GET", url))
+        with patch("httpx.stream", return_value=nullcontext(html)):
+            with self.assertRaisesRegex(ValueError, "PDF header"):
+                run(url, model="omlx:test", config=self.config, cache_dir=self.root)
+        self.post.assert_not_called()
+        self.assertEqual([], list(self.root.rglob("source.pdf")))
+
+    def test_url_default_cache_does_not_cache_predictions(self):
+        self.chat()
+        url = "https://example.org/form"
+        response = httpx.Response(200, content=PDF.read_bytes(), request=httpx.Request("GET", url))
+        with patch.dict("os.environ", {"GLOBALFORMS_CACHE_DIR": str(self.root)}), \
+                patch("httpx.stream", return_value=nullcontext(response)) as download:
+            for source in (url, url + "#page=2"):
+                result = run(source, model="omlx:test", config=self.config)
+                self.assertFalse(result.metrics["cache_hit"])
+            download.assert_called_once()
+        self.assertEqual(2, self.post.call_count)
