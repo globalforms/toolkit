@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "pilot-2",
+  "toolkit": "eac975d1336d7d28153141546c87decde252a97a",
+  "snapshot": "7024c264e91484d171df5254313ce73b6934c9f6",
+  "raster_scale": 2,
+  "ink_threshold": 235,
+  "min_line_pt": 35,
+  "ocr_below_characters": 80,
+  "ocr": {"intra_op_num_threads": 2, "inter_op_num_threads": 1},
+  "models": ["ch_PP-OCRv4_det_infer", "ch_ppocr_mobile_v2.0_cls_infer", "ch_PP-OCRv4_rec_infer"]
+}
