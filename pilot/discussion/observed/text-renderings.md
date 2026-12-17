@@ -24,6 +24,9 @@ harmless style difference from a real mistake, so it measures formatting habits 
 
 ![Name and full address in one box](images/text-renderings-1.png)
 
+**[Field rendering proposal](field-rendering.md).** “HOW TO SEND THE LETTER - tick one” gives the delivery
+choice `"renderAs": "tick"`. The name and address field (`mail_to`) stays unchanged.
+
 **Coloured boxes:** blue: one box for the name, street, city, province and postal code; orange: its caption; green: the
 same name asked in two parts above.
 

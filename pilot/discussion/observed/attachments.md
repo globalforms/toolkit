@@ -53,6 +53,10 @@ marks "Yes" and sends nothing gets full credit for this row.
 
 ![One photo ID out of three, and two photos](images/attachments-3.png)
 
+**[Field rendering proposal](field-rendering.md).** Both applicant choices, the ID group and the photos tick,
+would get `"renderAs": "tick"` from “Enclosed (please tick)”. The office column and the two attachment fields
+below get no rendering property.
+
 **Coloured boxes:** blue: the three rows for the photo ID, joined by "Or"; purple: the photos, joined by "And", two
 needed.
 

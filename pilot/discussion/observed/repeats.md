@@ -31,6 +31,9 @@ Why it matters:
 
 ![Three beneficiary blocks, more allowed on extra copies](images/repeats-1.png)
 
+**[Field rendering proposal](field-rendering.md).** “Option (tick one)” and “Tick if” give the benefit option
+and trust declaration `"renderAs": "tick"`. The membership question (`ben_member`) has no such direction.
+
 **Coloured boxes:** blue: copy 1 of the beneficiary block (name and the Yes / No tick boxes); orange: the printed
 words that ask for at least one copy and allow more. Copies 2 and 3 are on the next page and are not drawn.
 

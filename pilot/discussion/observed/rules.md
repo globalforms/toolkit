@@ -32,6 +32,10 @@ Why it matters:
 
 ![Sections only for one tier of applicant](images/rules-1.png)
 
+**[Field rendering proposal](field-rendering.md).** “Tick one box” gives `licence` the property `"renderAs":
+"tick"`. “Tick if applying” gives the same property to the endorsements. The Tier 1 rule still determines when
+they apply.
+
 **Coloured boxes:** green: the tick boxes the condition reads (both Tier 1 levels); orange: the words stating the
 rule; blue: the sections the rule switches on or off.
 
@@ -46,6 +50,9 @@ applicability rule on one field. The nearest pilot-2 rule turns the sections off
 ### 2. A skip for a normal pregnancy (US, physician's statement for a disability claim)
 
 ![A skip for a normal pregnancy](images/rules-2.png)
+
+**[Field rendering proposal](field-rendering.md).** Only the reason for stopping work (`unable_cause`) says
+“tick one”. It would get `"renderAs": "tick"`. Later Yes / No boxes have no printed marking direction.
 
 **Coloured boxes:** green: the Pregnancy tick box in item 1; red: the skip instruction, whose condition "normal
 pregnancy" the form never asks about; orange: the words stating the rule for items 7 to 24; blue: items 7 to 24 (they
