@@ -55,3 +55,38 @@ instructions to focus on answer areas and leave rules, validations, sections
 and evidence empty. It uses the same PDF preparation, schema, coordinate
 conversion and validation. Report these results separately using the
 `compact-retry` strategy in metrics. Neither pass repairs invalid model output.
+
+## Comparing the 200 predictions
+
+| Predictor | Answer regions | Logical fields | Text | Choice | Date | Rules | Validations |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Offline | 13,170 | 13,170 | 9,687 | 3,224 | 259 | 0 | 11 |
+| Gemini 4 Hydrogen | 13,277 | 10,463 | 8,126 | 1,403 | 934 | 535 | 663 |
+
+The systems differ by just 107 regions but 2,707 logical fields. Offline assigns
+one region to each field. Gemini can group multiple regions into a single
+choice field. Similar counts say little about whether boxes cover the same
+places. These totals describe predictions and cannot establish accuracy.
+
+175 documents passed on the first attempt. Ten more passed with the standard
+prompt after retries or rotation handling. The 15 compact retries account for
+1,692 fields and explicitly omit semantic details. Cache-hit timings measure
+replay. See #36, #37 and #38 for proposed scoring checks.
+
+### Private visual check
+
+Using the offline environment above with Pillow installed, select a one-based
+manifest position for an unrotated document. SOURCE must include the original
+offline candidates under recovery/candidates. Run from the repository root.
+
+```sh
+uv pip install --python "$PY" pillow==13.0.0
+"$PY" pilot/recovery/compare.py "$SOURCE" output/hydrogen "$INDEX"
+```
+
+The PNGs under output/hydrogen/overlays show Gemini on the left in blue and
+offline on the right in orange. Keep them private. On one single-page form at
+the median Gemini region count among standard single-page predictions, Gemini
+covered both lower signer blocks. Offline missed both and marked several labels.
+Some Gemini boxes crossed cell borders. This single visual check motivates
+reviewing disagreements before treating either system as a reference.
