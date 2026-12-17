@@ -90,3 +90,53 @@ the median Gemini region count among standard single-page predictions, Gemini
 covered both lower signer blocks. Offline missed both and marked several labels.
 Some Gemini boxes crossed cell borders. This single visual check motivates
 reviewing disagreements before treating either system as a reference.
+
+### Gemini visual audit
+
+Render all 458 pages from the 200 saved Gemini predictions with the same
+PyMuPDF and Pillow environment as above. No API key or offline candidates are
+needed. Choose a fresh private destination.
+
+```sh
+"$PY" pilot/recovery/gemini_overlays.py "$SOURCE" output/hydrogen output/visual
+```
+
+The renderer draws 13,277 answer regions at 144 dpi in unrotated PDF coordinates
+and restores display rotation. Blue indicates text, purple dates and green
+choices. The index records page counts, sample membership and selection flags.
+Keep the index, images and review notes private.
+
+I visually inspected all 84 pages of 30 documents using page previews and
+selected full-resolution crops. The 2,854 regions on these pages were assessed
+as groups, without individual reference boxes. A page was rated close when
+boxes generally followed the intended blanks, localized when clipping or
+offsets were confined to individual entries, and material when placement could
+direct an answer to a different prompt or miss a target entirely. Each document
+takes its worst page rating. Seven pages had no apparent targets and no boxes.
+
+| Selection | Documents | Pages | Close | Localized issue | Material issue |
+|---|---:|---:|---:|---:|---:|
+| Random standard | 10 | 23 | 6 | 0 | 4 |
+| Random compact retry | 5 | 19 | 0 | 3 | 2 |
+| Dense standard | 5 | 6 | 3 | 0 | 2 |
+| Geometry flags, standard | 10 | 36 | 1 | 4 | 5 |
+| Total | 30 | 84 | 10 | 7 | 13 |
+
+Seed 23 selects the random groups first. From the remaining standard runs,
+take the five highest single-page region counts, then ten documents with the
+most flagged boxes. Flag a box if it covers over 5% of the page or overlaps
+a previous box by more than half the smaller area. Break ties in manifest order.
+These groups deliberately oversample difficult layouts. The counts cannot
+estimate corpus accuracy or compare prompt quality.
+
+Across pages, 27 looked close, 29 had localized issues and 21 had material
+issues. Tiny checkbox predictions sometimes fell completely outside the printed
+square. Repeated rows could start aligned and drift across rules, or skip the
+first available line. Several well-aligned dense tables and large narrative
+panels also appeared. Size alone is a poor reason to reject a region.
+
+Prioritize small marks and the first and last rows of repeated tables for
+reference annotation. Check whether a mark placed at the predicted center
+lands inside the intended control alongside the overlap score (see #36 and
+#37). The review covers placement only. It does not certify labels, ownership,
+rules or field completeness.
