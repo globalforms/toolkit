@@ -26,7 +26,7 @@ The spec cannot say which calendar the form prints, and Track B rewards the date
 
 ## Corpus evidence
 
-Of 886 blank Chinese forms from Mainland China, Hong Kong, Taiwan and Macau, 48 have an ROC date area to fill. All 48 are among the 134 Taiwan forms. They come from 7 organisations and about 40 templates. None is in the 200-form pilot shortlist, which has one Taiwan form.
+Of 834 blank Chinese PDF forms from Mainland China, Hong Kong, Taiwan and Macau, 36 have an ROC date area to fill. All 36 are among the 84 Taiwan forms. They come from 7 organisations and about 30 templates. None is in the 200-form pilot shortlist, which has one Taiwan form.
 
 ## Proposed change
 
