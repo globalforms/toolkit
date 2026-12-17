@@ -140,3 +140,21 @@ reference annotation. Check whether a mark placed at the predicted center
 lands inside the intended control alongside the overlap score (see #36 and
 #37). The review covers placement only. It does not certify labels, ownership,
 rules or field completeness.
+
+### Optional geometry experiment
+
+Use the recovery environment with the pinned requirements, an original PDF
+snapshot and saved Gemini candidates. INDEX and PAGE are one-based. Run from
+the repository root with a private destination.
+
+```sh
+PYTHONPATH=src "$PY" pilot/recovery/refine.py "$SOURCE" output/hydrogen output/refined "$INDEX" "$PAGE"
+PYTHONPATH=src "$PY" -m unittest discover -s pilot/recovery
+```
+
+The script saves a complete prediction with just the selected page refined.
+It refuses to overwrite an existing output. Each run starts from the original
+candidate. Only unrotated pages are supported. The pass matches embedded
+controls in row order and falls back to clearly enclosed blank cells for text
+or date entries. It cannot infer missing fields. Check repeated rows and
+adjacent short text controls visually before using the output.
