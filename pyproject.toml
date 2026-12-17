@@ -23,6 +23,7 @@ doclang = [
     "globalforms-metric-pilot[pdf]",
     "mlx-vlm>=0.8.1,<0.9; sys_platform == 'darwin' and platform_machine == 'arm64' and python_version >= '3.11' and python_version < '3.15'",
 ]
+translate = ["globalforms-metric-pilot[predict]"]
 predict = [
     "pydantic-ai-slim[google,anthropic,openai]>=2.81,<3; python_version >= '3.11'",
     "globalforms-metric-pilot[pdf]",

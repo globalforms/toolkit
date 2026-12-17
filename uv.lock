@@ -1294,6 +1294,14 @@ raster = [
     { name = "pillow" },
     { name = "pypdfium2" },
 ]
+translate = [
+    { name = "filelock" },
+    { name = "genai-prices", marker = "python_full_version >= '3.11'" },
+    { name = "httpx2", marker = "python_full_version >= '3.11'" },
+    { name = "pillow" },
+    { name = "pydantic-ai-slim", extra = ["anthropic", "google", "openai"], marker = "python_full_version >= '3.11'" },
+    { name = "pypdfium2" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1301,6 +1309,7 @@ requires-dist = [
     { name = "genai-prices", marker = "python_full_version >= '3.11' and extra == 'predict'", specifier = ">=0.3,<1" },
     { name = "globalforms-metric-pilot", extras = ["pdf"], marker = "extra == 'doclang'" },
     { name = "globalforms-metric-pilot", extras = ["pdf"], marker = "extra == 'predict'" },
+    { name = "globalforms-metric-pilot", extras = ["predict"], marker = "extra == 'translate'" },
     { name = "globalforms-metric-pilot", extras = ["raster"], marker = "extra == 'pdf'" },
     { name = "httpx2", marker = "python_full_version >= '3.11' and extra == 'pdf'", specifier = ">=2.18,<3" },
     { name = "jupyterlab", marker = "extra == 'notebook'", specifier = ">=4,<5" },
@@ -1315,7 +1324,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1,<2" },
     { name = "typer", specifier = ">=0.16,<1" },
 ]
-provides-extras = ["pdf", "doclang", "predict", "raster", "notebook"]
+provides-extras = ["pdf", "doclang", "translate", "predict", "raster", "notebook"]
 
 [[package]]
 name = "google-auth"

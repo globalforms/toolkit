@@ -128,3 +128,24 @@ def doclang(pdf: str, cache_dir: Optional[Path] = None,
     except (ValueError, RuntimeError, OSError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
+
+
+@app.command()
+def translate(source: Path, to: str = typer.Option(..., "--to"),
+              model: str = typer.Option(..., "--model"),
+              language: str = typer.Option("auto", "--from"),
+              config: Optional[Path] = None, output_dir: Optional[Path] = None,
+              cache_dir: Optional[Path] = None, no_cache: bool = False):
+    """Translate DocLang XML in a .dclx, .dclg or cached manifest. Keep original images."""
+    try:
+        from .translate import translate_document
+    except ImportError as exc:
+        raise typer.BadParameter("Use Python 3.11+ with --extra translate") from exc
+    try:
+        result = translate_document(source, to=to, language=language, model=model,
+                                    config=config, output_dir=output_dir,
+                                    cache_dir=cache_dir, cache=not no_cache)
+    except (ValueError, KeyError, OSError, RuntimeError, NotImplementedError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(str(result))
