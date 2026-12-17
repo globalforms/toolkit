@@ -17,6 +17,7 @@ Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-chang
 | [Shifted answer-box matching](track-a-shifted-box-matching.md) | When should Track A allow a second alignment pass for shifted boxes? |
 | [Annotation and prompt guidance](annotation-and-prompt-guidance.md) | Which conventions should annotators and participants share for grouping, labels, and evidence? |
 | [Signature and stamp requirements](signature-or-stamp-observation.md) | Does the pilot need to distinguish permitted marks, scenario evidence, and submission readiness? |
+| [ROC dates](date-calendars-observation.md) | Should `date_format` record that a form prints Republic of China years? |
 
 ## Synthetic worked examples adapted from Jishu Sengupta
 

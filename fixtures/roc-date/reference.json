@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "pilot-2",
+  "fields": {
+    "name": {
+      "label": "領款人姓名",
+      "section": null,
+      "type": "text",
+      "regions": [
+        "name_area"
+      ],
+      "evidenceIds": [
+        "name_label"
+      ],
+      "options": {}
+    },
+    "address": {
+      "label": "聯絡地址",
+      "section": null,
+      "type": "text",
+      "regions": [
+        "address_area"
+      ],
+      "evidenceIds": [
+        "address_label"
+      ],
+      "options": {}
+    },
+    "phone": {
+      "label": "聯絡電話",
+      "section": null,
+      "type": "text",
+      "regions": [
+        "phone_area"
+      ],
+      "evidenceIds": [
+        "phone_label"
+      ],
+      "options": {}
+    },
+    "date": {
+      "label": "中華民國 年 月 日",
+      "section": null,
+      "type": "date",
+      "regions": [
+        "date_area"
+      ],
+      "evidenceIds": [
+        "calendar_label"
+      ],
+      "options": {}
+    }
+  },
+  "sections": {},
+  "regions": {
+    "name_area": {
+      "page": 1,
+      "bbox": [
+        154.0,
+        128.5,
+        406.0,
+        21
+      ]
+    },
+    "address_area": {
+      "page": 1,
+      "bbox": [
+        139.0,
+        174.5,
+        421.0,
+        21
+      ]
+    },
+    "phone_area": {
+      "page": 1,
+      "bbox": [
+        139.0,
+        219.5,
+        421.0,
+        21
+      ]
+    },
+    "date_area": {
+      "page": 1,
+      "bbox": [
+        114.5,
+        272.5,
+        445.5,
+        21
+      ]
+    }
+  },
+  "evidence": {
+    "name_label": {
+      "page": 1,
+      "bbox": [
+        71,
+        130.5,
+        75.0,
+        16.5
+      ]
+    },
+    "address_label": {
+      "page": 1,
+      "bbox": [
+        71,
+        176.5,
+        60.0,
+        16.5
+      ]
+    },
+    "phone_label": {
+      "page": 1,
+      "bbox": [
+        71,
+        221.5,
+        60.0,
+        16.5
+      ]
+    },
+    "calendar_label": {
+      "page": 1,
+      "bbox": [
+        36,
+        274.5,
+        70.5,
+        16.5
+      ]
+    }
+  },
+  "rules": [],
+  "validations": [
+    {
+      "kind": "date_format",
+      "fields": [
+        "date"
+      ],
+      "format": "Y年M月D日",
+      "calendar": "roc",
+      "evidenceIds": [
+        "calendar_label"
+      ]
+    }
+  ]
+}
