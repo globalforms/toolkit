@@ -36,3 +36,22 @@ requests concurrently with google:gemini-4-hydrogen. Candidates and metrics use
 the document SHA-256 as filename. There is no offline OCR audit. A failed sample
 prints its one-based manifest position and causes a nonzero exit after the batch.
 Repeat the command with the same destination to reuse cached successes.
+
+The toolkit rejects PDF display rotations. For rotated inputs the script clears
+the rotation metadata in memory, retaining the unrotated CropBox coordinate
+system. Metrics record the original rotations and the source and request hashes.
+Existing candidates are revalidated on resume. Use a fresh destination for a
+new experiment.
+
+For documents that still fail, an optional second pass trades coverage for
+shorter responses. Run it only after the standard batch finishes.
+
+```sh
+uv run --locked --extra predict python pilot/recovery/gemini.py "$SOURCE" output/hydrogen --compact-retry
+```
+
+This sends only missing predictions to the same Gemini model with additional
+instructions to focus on answer areas and leave rules, validations, sections
+and evidence empty. It uses the same PDF preparation, schema, coordinate
+conversion and validation. Report these results separately using the
+`compact-retry` strategy in metrics. Neither pass repairs invalid model output.
