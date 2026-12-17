@@ -19,7 +19,7 @@ class DateValidation(ValidationRecord):
     kind: Literal["iso_calendar_date"]
 
     def accepts(self, value: str) -> bool:
-        return matches_date_format(value, "YYYY-MM-DD")
+        return printed_date(value, "YYYY-MM-DD") is not None
 
 
 class GroundedValidation(ValidationRecord):
@@ -31,25 +31,34 @@ class GroundedValidation(ValidationRecord):
         return [(self.kind, *sorted(parameters.items()))]
 
 
-def matches_date_format(value, mask):
-    parts = re.fullmatch(mask.replace("YYYY", "([0-9]{4})")
-                         .replace("MM", "([0-9]{2})").replace("DD", "([0-9]{2})"), value)
-    if parts is None:
-        return False
-    components = dict(zip(re.findall("YYYY|MM|DD", mask), map(int, parts.groups())))
+# How each calendar writes a year, and what to add to reach the Gregorian year. To support another
+# calendar, add a row here and its name to DateFormat.calendar. Japanese eras have no fixed offset
+# and need their own lookup.
+CALENDARS = {"gregorian": ("[0-9]{4}", 0), "roc": ("元|[1-9][0-9]{0,2}", 1911)}
+
+
+def printed_date(value, mask, calendar="gregorian"):
+    """Return the day a printed date denotes, or None if it does not fit the mask and calendar."""
+    year, offset = CALENDARS[calendar]
+    parts = {"YYYY": f"(?P<Y>{year})", "MM": "(?P<M>[0-9]{2})", "DD": "(?P<D>[0-9]{2})",
+             "Y": f"(?P<Y>{year})", "M": "(?P<M>[0-9]{1,2})", "D": "(?P<D>[0-9]{1,2})"}
+    match = re.fullmatch(re.sub("YYYY|MM|DD|Y|M|D", lambda part: parts[part[0]], mask), value)
+    if match is None:
+        return None
     try:
-        date(components["YYYY"], components["MM"], components["DD"])
+        return date(int(match["Y"].replace("元", "1")) + offset, int(match["M"]), int(match["D"]))
     except ValueError:
-        return False
-    return True
+        return None
 
 
 class DateFormat(GroundedValidation):
+    """A printed date. The calendar says how the form counts years."""
     kind: Literal["date_format"]
-    format: Literal["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"]
+    format: Literal["YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY", "Y年M月D日"]
+    calendar: Literal["gregorian", "roc"] = "gregorian"
 
     def accepts(self, value: str) -> bool:
-        return matches_date_format(value, self.format)
+        return printed_date(value, self.format, self.calendar) is not None
 
 
 class Length(GroundedValidation):
@@ -107,7 +116,7 @@ def describe(rule):
     if isinstance(rule, DateValidation):
         return "ISO calendar date (legacy)"
     if isinstance(rule, DateFormat):
-        return rule.format
+        return rule.format if rule.calendar == "gregorian" else f"{rule.format} ({rule.calendar})"
     if isinstance(rule, Length):
         if rule.min == rule.max:
             return f"exactly {rule.min} chars"

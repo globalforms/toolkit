@@ -126,6 +126,7 @@ Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot note
 |---|---:|---:|---:|---|
 | [Incident](fixtures/incident/review.json) | 1 | 5 | 5 | Geometry, field ownership, sections, roles, rules, and when a blank earns credit |
 | [Length](fixtures/length/review.json) | 1 | 1 | 0 | Three identifier fields with different evidence for length and digit constraints |
+| [ROC date](fixtures/roc-date/review.json) | 1 | 1 | 2 | A date area printed with 中華民國, its calendar, and an answer written in it |
 | [Locker](fixtures/locker/review.json) | 2 | 2 | 2 | Cached Flash-Lite boxes, matched-box IoUs, and role F1 with and without the Custodian default |
 
 ## Learn the spec and metrics
@@ -253,12 +254,12 @@ The producer contract is `PredictionFormSpec.model_json_schema()`. Its `pilot-2`
 
 | Kind | Parameters shown to the model | Python check on a supplied string |
 |---|---|---|
-| `date_format` | `format` of `YYYY-MM-DD`, `DD/MM/YYYY` or `MM/DD/YYYY` | Match the exact widths and separators and verify the calendar date. |
+| `date_format` | `format` of `YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY` or `Y年M月D日`. Optional `calendar` of `gregorian` (default) or `roc` | Match the exact widths and separators (`Y年M月D日` allows one-digit months and days, and an `roc` year has one to three digits) and verify the date in the stated calendar. |
 | `length` | Inclusive integer `min`, `max`, or both | Count Unicode code points in the original string, including leading zeroes and spaces. Equal bounds express exact length. |
 | `character_set` | `alphabet="ascii_digits"` | A nonempty sequence of ASCII digits 0–9. |
 | `checksum` | `algorithm="decimal_mod_97"`, integer `remainder` from 0 to 96 | Read the entire ASCII digit string as a decimal number and compare its remainder modulo 97. |
 
-Only record a constraint when the supplied document supports its parameters. The incident label prints its date mask. The locker receipt simply asks for a date. The [length reference](fixtures/length/reference.json) distinguishes an ordinary box, six character cells, and a printed six-digit instruction. A field’s type and the accepted interchange format for Track B answers are separate from its document constraints.
+Only record a constraint when the supplied document supports its parameters. The incident label prints its date mask. The locker receipt simply asks for a date. The [length reference](fixtures/length/reference.json) distinguishes an ordinary box, six character cells, and a printed six-digit instruction. A field’s type and the accepted interchange format for Track B answers are separate from its document constraints, with one exception. When a `date_format` record has the `roc` calendar, Track B expects the date as the form prints it, for example 113年5月1日.
 
 Track A first aligns fields, then compares distinct `(field, predicate, parameters)` claims. Lower and upper length bounds score independently, and regrouping equivalent predicates in separate records gives the same score. A wrong parameter gives a false positive and a false negative. Citing the correct claim with a different evidence ID preserves the semantic score. Evidence location and relevance are available for review. With no claims on either side, validation F1 is undefined.
 

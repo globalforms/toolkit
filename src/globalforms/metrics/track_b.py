@@ -3,6 +3,7 @@
 from datetime import date
 from math import isfinite
 
+from ..validations import printed_date
 from .alignment import align, normalize
 
 
@@ -24,7 +25,15 @@ def valid_entry(entry):
     return type(value) in (int, bool)
 
 
-def same_answer(pred, ref, field):
+def local_calendar(spec, field_id):
+    """Return the date_format record that gives this field a non-Gregorian calendar, if any."""
+    for rule in spec.get("validations", ()):
+        if (rule["kind"] == "date_format" and field_id in rule["fields"]
+                and rule.get("calendar", "gregorian") != "gregorian"):
+            return rule
+
+
+def same_answer(pred, ref, field, local=None):
     if not valid_entry(pred) or pred.keys() != ref.keys():
         return False
     if "status" in ref:
@@ -32,7 +41,10 @@ def same_answer(pred, ref, field):
     a, b = pred["value"], ref["value"]
     if field["type"] == "date":
         try:
-            return date.fromisoformat(a) == date.fromisoformat(b)
+            if local is None:
+                return date.fromisoformat(a) == date.fromisoformat(b)
+            day = printed_date(a, local["format"], local["calendar"])
+            return day is not None and day == printed_date(b, local["format"], local["calendar"])
         except (TypeError, ValueError):
             return False
     if field["options"]:
@@ -53,7 +65,7 @@ def track_b(output, expected, ref, recovered=None):
                           if k not in submitted and answer == {"status": "missing"}}
     correct = accepted_omissions | {
         k for k, answer in expected.items()
-        if same_answer(submitted.get(k), answer, ref["fields"][k])
+        if same_answer(submitted.get(k), answer, ref["fields"][k], local_calendar(ref, k))
     }
     covered = sum(valid_entry(submitted.get(k)) for k in expected)
     inactive_written = len(inactive & submitted.keys())
