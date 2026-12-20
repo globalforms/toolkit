@@ -24,6 +24,15 @@ def answer_marks(spec: FormSpec, entries):
         if field is None or not isinstance(entry, dict):
             unplaced[key] = entry
             continue
+        if field.options and "value" in entry and isinstance(entry["value"], list):
+            selected = [field.options.get(o) if isinstance(o, str) else None for o in entry["value"]]
+            if not selected or None in selected:
+                unplaced[key] = entry
+                continue
+            for region_id in dict.fromkeys(selected):
+                region = spec.regions[region_id]
+                marks.append(AnswerMark(key, region_id, region.page, tuple(region.bbox), "✓"))
+            continue
         if field.options and "value" in entry:
             option = entry["value"]
             region_id = field.options.get(option) if isinstance(option, str) else None

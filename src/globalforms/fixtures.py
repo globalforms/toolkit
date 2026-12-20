@@ -64,7 +64,7 @@ class ReviewBundle(BundleModel):
                 raise ValueError("The viewport must have positive width and height")
         for case in self.track_b:
             for key, entry in case.expected.items():
-                if key not in self.reference.fields or not valid_entry(entry):
+                if key not in self.reference.fields or not valid_entry(entry, self.reference.fields[key].type):
                     raise ValueError(f"{case.title}: invalid expected field or entry {key!r}")
         for case in self.track_a:
             if case.inspect_regions:

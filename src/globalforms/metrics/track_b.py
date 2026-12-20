@@ -3,13 +3,15 @@
 from datetime import date
 from math import isfinite
 
+from ..spec import bounds
 from .alignment import align, normalize
 
 
 COMPLETION_STATUSES = ("missing", "conflicting", "invalid")
 
 
-def valid_entry(entry):
+def valid_entry(entry, kind=None):
+    """Check the entry shape. A choice field of the given kind may also select a list of options."""
     if not isinstance(entry, dict) or len(entry) != 1:
         return False
     if "status" in entry:
@@ -19,13 +21,22 @@ def valid_entry(entry):
     value = entry["value"]
     if isinstance(value, str):
         return bool(value.strip())
+    if isinstance(value, list):
+        # An empty selection is an absent answer, like a blank string.
+        return kind == "choice" and bool(value) and all(
+            isinstance(item, str) and item.strip() for item in value)
     if type(value) is float:
         return isfinite(value)
     return type(value) in (int, bool)
 
 
+def selection(value):
+    """Distinct selected options: one string or a list. Repeating an option adds nothing."""
+    return frozenset(value) if isinstance(value, list) else frozenset([value])
+
+
 def same_answer(pred, ref, field):
-    if not valid_entry(pred) or pred.keys() != ref.keys():
+    if not valid_entry(pred, field["type"]) or pred.keys() != ref.keys():
         return False
     if "status" in ref:
         return pred["status"] == ref["status"]
@@ -36,6 +47,8 @@ def same_answer(pred, ref, field):
         except (TypeError, ValueError):
             return False
     if field["options"]:
+        if isinstance(a, (str, list)) and isinstance(b, (str, list)):
+            return selection(a) == selection(b)
         return a == b
     return normalize(a) == normalize(b)
 
@@ -55,7 +68,7 @@ def track_b(output, expected, ref, recovered=None):
         k for k, answer in expected.items()
         if same_answer(submitted.get(k), answer, ref["fields"][k])
     }
-    covered = sum(valid_entry(submitted.get(k)) for k in expected)
+    covered = sum(valid_entry(submitted.get(k), ref["fields"][k]["type"]) for k in expected)
     inactive_written = len(inactive & submitted.keys())
     extra_entries = inactive_written + unmatched
     success = len(correct) == len(expected) and extra_entries == 0
@@ -67,6 +80,27 @@ def track_b(output, expected, ref, recovered=None):
                 complete=(int(success), 1), unmatched=unmatched,
                 unmatched_ids=unmatched_ids, omitted_expected=len(omissions),
                 omitted_supplied=sum("value" in expected[key] for key in omissions))
+
+
+def quantity_violations(output, ref, recovered=None):
+    """Return reference field IDs whose supplied selection falls outside the cardinality bounds.
+
+    Reported separately from track_b. Absent answers and status reports are not counted here;
+    whether an answer was required is a completeness question.
+    """
+    bound = {k: k for k in ref["fields"]} if recovered is None else align(recovered, ref)[1]
+    violations = []
+    for key, entry in output.items():
+        field = ref["fields"].get(bound.get(key))
+        if field is None or field["type"] != "choice" or not valid_entry(entry, "choice"):
+            continue
+        if "value" not in entry or not isinstance(entry["value"], (str, list)):
+            continue
+        low, high = bounds(field.get("cardinality"))
+        count = len(selection(entry["value"]))
+        if (low is not None and count < low) or (high is not None and count > high):
+            violations.append(bound[key])
+    return sorted(violations)
 
 
 def paired_pass(outputs, references, targets):

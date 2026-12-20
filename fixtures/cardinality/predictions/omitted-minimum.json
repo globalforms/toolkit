@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "pilot-3",
+  "fields": {
+    "name": {
+      "label": "Full name",
+      "section": "contact",
+      "type": "text",
+      "options": {},
+      "regions": [
+        "name_box"
+      ],
+      "evidenceIds": [
+        "name_label"
+      ]
+    },
+    "methods": {
+      "label": "Tick two ways we may contact you",
+      "section": "contact",
+      "type": "choice",
+      "options": {
+        "Phone": "methods_phone",
+        "Email": "methods_email",
+        "Post": "methods_post"
+      },
+      "regions": [
+        "methods_phone",
+        "methods_email",
+        "methods_post"
+      ],
+      "evidenceIds": [
+        "methods_label"
+      ],
+      "cardinality": {
+        "max": 2
+      }
+    },
+    "updates": {
+      "label": "Which updates would you like? Tick at least one.",
+      "section": "contact",
+      "type": "choice",
+      "options": {
+        "Billing": "updates_billing",
+        "Service": "updates_service",
+        "Offers": "updates_offers"
+      },
+      "regions": [
+        "updates_billing",
+        "updates_service",
+        "updates_offers"
+      ],
+      "evidenceIds": [
+        "updates_label"
+      ],
+      "cardinality": {
+        "min": 1
+      }
+    }
+  },
+  "sections": {
+    "contact": {
+      "title": "Contact preferences",
+      "evidenceIds": [
+        "heading"
+      ]
+    }
+  },
+  "regions": {
+    "name_box": {
+      "page": 1,
+      "bbox": [
+        160,
+        60,
+        220,
+        20
+      ]
+    },
+    "methods_phone": {
+      "page": 1,
+      "bbox": [
+        40,
+        120,
+        12,
+        12
+      ]
+    },
+    "methods_email": {
+      "page": 1,
+      "bbox": [
+        140,
+        120,
+        12,
+        12
+      ]
+    },
+    "methods_post": {
+      "page": 1,
+      "bbox": [
+        240,
+        120,
+        12,
+        12
+      ]
+    },
+    "updates_billing": {
+      "page": 1,
+      "bbox": [
+        40,
+        180,
+        12,
+        12
+      ]
+    },
+    "updates_service": {
+      "page": 1,
+      "bbox": [
+        140,
+        180,
+        12,
+        12
+      ]
+    },
+    "updates_offers": {
+      "page": 1,
+      "bbox": [
+        240,
+        180,
+        12,
+        12
+      ]
+    }
+  },
+  "evidence": {
+    "heading": {
+      "page": 1,
+      "bbox": [
+        30,
+        25,
+        140,
+        16
+      ]
+    },
+    "name_label": {
+      "page": 1,
+      "bbox": [
+        40,
+        64,
+        60,
+        11
+      ]
+    },
+    "methods_label": {
+      "page": 1,
+      "bbox": [
+        40,
+        100,
+        190,
+        11
+      ]
+    },
+    "updates_label": {
+      "page": 1,
+      "bbox": [
+        40,
+        160,
+        280,
+        11
+      ]
+    }
+  },
+  "rules": [],
+  "validations": []
+}
