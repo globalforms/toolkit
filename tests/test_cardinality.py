@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from globalforms import FormSpec, PredictFormSpec
 from globalforms.completions import answer_marks
+from globalforms.fixtures import load_review
 from globalforms.metrics import cardinality_bounds, quantity_violations, track_a, track_b
 from globalforms.spec import bounds
 
@@ -53,6 +54,11 @@ class CardinalityContractTests(TestCase):
         FormSpec.model_validate(positional)
         with self.assertRaisesRegex(ValidationError, "requires pilot-3"):
             FormSpec.model_validate(with_cardinality(positional, "methods", {"min": 2}))
+        named_null, legacy_null = deepcopy(self.ref), deepcopy(positional)
+        named_null["fields"]["methods"]["cardinality"] = legacy_null["fields"]["methods"]["cardinality"] = None
+        with self.assertRaisesRegex(ValidationError, "instead of setting it to null"):
+            FormSpec.model_validate(named_null)
+        FormSpec.model_validate(legacy_null)  # pilot-2 has always accepted an explicit null.
 
     def test_producer_contract_stays_pilot_2(self):
         positional = load(CARDINALITY / "predictions/positional.json")
@@ -83,23 +89,35 @@ class TrackACardinalityTests(TestCase):
     def test_positional_and_named_encodings_agree(self):
         # [1, 3] on three options states no maximum, like the omitted max in the reference.
         self.assertEqual(self.score("positional"), (
-            (3, 0, 0), (3, 0, 0), {"cardinality min": (2, 0, 0), "cardinality max": (1, 0, 0)}))
+            (4, 0, 0), (4, 0, 0), {"cardinality min": (3, 0, 0), "cardinality max": (2, 0, 0)}))
         self.assertEqual(track_a(self.ref, self.ref), track_a(load(CARDINALITY / "predictions/positional.json"),
                                                               self.ref))
 
     def test_invented_maximum(self):
         self.assertEqual(self.score("invented-maximum"), (
-            (2, 1, 1), (2, 1, 1), {"cardinality min": (2, 0, 0), "cardinality max": (1, 1, 0)}))
+            (3, 1, 1), (3, 1, 1), {"cardinality min": (3, 0, 0), "cardinality max": (2, 1, 0)}))
 
     def test_omitted_minimum(self):
         self.assertEqual(self.score("omitted-minimum"), (
-            (2, 1, 1), (2, 1, 1), {"cardinality min": (1, 0, 1), "cardinality max": (1, 0, 0)}))
+            (3, 1, 1), (3, 1, 1), {"cardinality min": (2, 0, 1), "cardinality max": (2, 0, 0)}))
+
+    def test_tick_one_read_as_at_most_one(self):
+        # Ambiguous: Track A separates the readings, Track B cannot, because a supplied answer
+        # always holds at least one option.
+        self.assertEqual(self.score("tick-one-as-maximum"), (
+            (3, 1, 1), (3, 1, 1), {"cardinality min": (2, 0, 1), "cardinality max": (2, 0, 0)}))
+        pred = load(CARDINALITY / "predictions/tick-one-as-maximum.json")
+        expected = load(CARDINALITY / "expected/robin.json")
+        for name in ("reordered", "duplicate", "three-selections"):
+            submitted = load(CARDINALITY / f"submissions/{name}.json")
+            self.assertEqual(quantity_violations(submitted, pred), quantity_violations(submitted, self.ref))
+            self.assertEqual(track_b(submitted, expected, self.ref, pred), track_b(submitted, expected, self.ref))
 
     def test_unannotated_legacy_reference_is_not_reviewed_absence(self):
         ref = with_cardinality(load(CARDINALITY / "predictions/positional.json"), "updates", None)
         pred = with_cardinality(self.ref, "updates", {"max": 1})
-        self.assertEqual(cardinality_bounds(pred, ref)["cardinality max"], (1, 0, 0))
-        self.assertEqual(cardinality_bounds(pred, self.ref)["cardinality max"], (1, 1, 0))
+        self.assertEqual(cardinality_bounds(pred, ref)["cardinality max"], (2, 0, 0))
+        self.assertEqual(cardinality_bounds(pred, self.ref)["cardinality max"], (2, 1, 0))
 
 
 class TrackBCardinalityTests(TestCase):
@@ -115,11 +133,11 @@ class TrackBCardinalityTests(TestCase):
 
     def test_submissions(self):
         cases = {
-            "reordered": ((3, 3), (3, 3), (1, 1), []),
-            "duplicate": ((2, 3), (3, 3), (0, 1), ["methods"]),
-            "one-selection": ((2, 3), (3, 3), (0, 1), ["methods"]),
-            "three-selections": ((2, 3), (3, 3), (0, 1), ["methods"]),
-            "empty-selection": ((2, 3), (2, 3), (0, 1), []),
+            "reordered": ((4, 4), (4, 4), (1, 1), []),
+            "duplicate": ((3, 4), (4, 4), (0, 1), ["methods"]),
+            "one-selection": ((3, 4), (4, 4), (0, 1), ["methods"]),
+            "three-selections": ((3, 4), (4, 4), (0, 1), ["methods"]),
+            "empty-selection": ((3, 4), (3, 4), (0, 1), []),
         }
         positional = load(CARDINALITY / "predictions/positional.json")
         for name, expected in cases.items():
@@ -152,6 +170,21 @@ class TrackBCardinalityTests(TestCase):
         self.assertEqual((methods, unplaced), (["methods_phone"], {}))
         marks, unplaced = answer_marks(FormSpec.model_validate(self.ref), {"methods": {"value": ["Fax"]}})
         self.assertEqual((marks, list(unplaced)), ([], ["methods"]))
+
+
+class ReviewBundleTests(TestCase):
+    def test_bundle_loads_and_scores(self):
+        bundle = load_review(CARDINALITY / "review.json")
+        gold = bundle.reference.model_dump(exclude_unset=True)
+        self.assertEqual(gold, load(CARDINALITY / "reference.json"))
+        self.assertEqual([track_a(case.spec.model_dump(exclude_unset=True), gold)[0]["fields"]
+                          for case in bundle.track_a], [(4, 0, 0), (3, 1, 1), (3, 1, 1), (3, 1, 1)])
+        self.assertEqual([track_b(case.submitted, case.expected, gold)["value"] for case in bundle.track_b],
+                         [(4, 4), (3, 4), (3, 4)])
+
+    def test_choice_fields_keep_their_printed_name(self):
+        incident = load_review(INCIDENT / "review.json").reference
+        self.assertTrue(repr(incident.fields["incident"]).startswith("ChoiceField("))
 
 
 class LegacyIncidentTests(TestCase):

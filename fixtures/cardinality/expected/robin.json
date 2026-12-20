@@ -13,5 +13,8 @@
       "Billing",
       "Service"
     ]
+  },
+  "time": {
+    "value": "Evening"
   }
 }

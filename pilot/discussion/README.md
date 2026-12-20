@@ -17,6 +17,7 @@ Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-chang
 | [Shifted answer-box matching](track-a-shifted-box-matching.md) | When should Track A allow a second alignment pass for shifted boxes? |
 | [Annotation and prompt guidance](annotation-and-prompt-guidance.md) | Which conventions should annotators and participants share for grouping, labels, and evidence? |
 | [Signature and stamp requirements](signature-or-stamp-observation.md) | Does the pilot need to distinguish permitted marks, scenario evidence, and submission readiness? |
+| [How many options to tick](cardinality-bounds.md) | Should choice cardinality use named bounds, and how should Track A and Track B score them? [Issue #44](https://github.com/globalforms/toolkit/issues/44) |
 
 ## Synthetic worked examples adapted from Jishu Sengupta
 

@@ -55,6 +55,28 @@
       "cardinality": {
         "min": 1
       }
+    },
+    "time": {
+      "label": "Best time to call (tick one)",
+      "section": "contact",
+      "type": "choice",
+      "options": {
+        "Morning": "time_morning",
+        "Afternoon": "time_afternoon",
+        "Evening": "time_evening"
+      },
+      "regions": [
+        "time_morning",
+        "time_afternoon",
+        "time_evening"
+      ],
+      "evidenceIds": [
+        "time_label"
+      ],
+      "cardinality": {
+        "min": 1,
+        "max": 1
+      }
     }
   },
   "sections": {
@@ -79,7 +101,7 @@
       "page": 1,
       "bbox": [
         40,
-        120,
+        118,
         12,
         12
       ]
@@ -88,7 +110,7 @@
       "page": 1,
       "bbox": [
         140,
-        120,
+        118,
         12,
         12
       ]
@@ -97,7 +119,7 @@
       "page": 1,
       "bbox": [
         240,
-        120,
+        118,
         12,
         12
       ]
@@ -106,7 +128,7 @@
       "page": 1,
       "bbox": [
         40,
-        180,
+        168,
         12,
         12
       ]
@@ -115,7 +137,7 @@
       "page": 1,
       "bbox": [
         140,
-        180,
+        168,
         12,
         12
       ]
@@ -124,7 +146,34 @@
       "page": 1,
       "bbox": [
         240,
-        180,
+        168,
+        12,
+        12
+      ]
+    },
+    "time_morning": {
+      "page": 1,
+      "bbox": [
+        40,
+        218,
+        12,
+        12
+      ]
+    },
+    "time_afternoon": {
+      "page": 1,
+      "bbox": [
+        140,
+        218,
+        12,
+        12
+      ]
+    },
+    "time_evening": {
+      "page": 1,
+      "bbox": [
+        240,
+        218,
         12,
         12
       ]
@@ -134,37 +183,46 @@
     "heading": {
       "page": 1,
       "bbox": [
-        30,
-        25,
-        140,
-        16
+        29.0,
+        18.8,
+        150.9,
+        17.1
       ]
     },
     "name_label": {
       "page": 1,
       "bbox": [
-        40,
-        64,
-        60,
-        11
+        39.0,
+        61.3,
+        50.6,
+        13.6
       ]
     },
     "methods_label": {
       "page": 1,
       "bbox": [
-        40,
-        100,
-        190,
-        11
+        39.0,
+        95.3,
+        176.5,
+        13.7
       ]
     },
     "updates_label": {
       "page": 1,
       "bbox": [
-        40,
-        160,
-        280,
-        11
+        39.0,
+        145.3,
+        245.3,
+        13.6
+      ]
+    },
+    "time_label": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        195.3,
+        134.3,
+        13.6
       ]
     }
   },

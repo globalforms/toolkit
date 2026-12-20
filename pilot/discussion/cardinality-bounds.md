@@ -1,74 +1,132 @@
-# Selection cardinality as named bounds
+# How many options to tick
 
-Implements the choice-field part of [#44](https://github.com/globalforms/toolkit/issues/44). Attachments and repeated sections are not in the schema yet, so they are left to #47 and later work.
+This observation applies the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-change) to choice fields, the first part of [#44](https://github.com/globalforms/toolkit/issues/44). Some forms print how many options to tick: "tick one", "tick two", "tick at least one". This affects reading the form (Track A) and filling it in (Track B). **Status: experimental.** The corpus has few choices that need a bound other than one (see below).
 
-## 1. Observation
+## Observation
 
-Some forms state how many options to tick: "Tick two", "Tick at least one", "select one". The [attachments brief in #34, example 3](https://github.com/globalforms/toolkit/pull/34) shows why the quantity needs its own definition. One tick declares two photos, and three printed ID rows are one choice. #44 proposes one format, `{"min": …, "max": …}`, with unstated bounds omitted, for choices, attachments and repeats. For a choice it counts distinct selected options.
+![A contact form with three choice groups](images/cardinality.png)
 
-Affected tasks: recovery (Track A) and completion (Track B).
+The quantity is printed in the question, directly above its tick boxes. It varies by question, not by scenario: the same "tick two" applies to every applicant.
 
-## 2. What pilot-2 does today
+**Coloured boxes:**
+- **blue:** the printed instruction that states the quantity
+- **green:** the tick boxes
 
-`pilot-2` writes the bounds as a `[min, max]` pair and checks `0 <= min <= max <= options`. Track B accepts only one string per choice. So a form that asks for two ticks can be annotated as `[2, 2]`, but its correct answer cannot be scored.
+The form is synthetic. It is the [cardinality fixture](../../fixtures/cardinality/review.json).
 
-The [cardinality fixture](../../fixtures/cardinality) is a synthetic "Contact preferences" form:
-- **Methods:** "Tick two ways we may contact you" (Phone, Email, Post), bounds `{"min": 2, "max": 2}`.
-- **Updates:** "Which updates would you like? Tick at least one." (Billing, Service, Offers), bounds `{"min": 1}`.
+| The form prints | Bounds | A correct answer | A mistake |
+| --- | --- | --- | --- |
+| Tick two ways we may contact you | at least 2, at most 2 | Phone and Email | Phone twice |
+| Which updates would you like? Tick at least one. | at least 1 | Billing and Service | reading it as exactly one |
+| Best time to call (tick one) | exactly 1 | Evening | Morning and Evening |
 
-Track B, scenario `robin`. **main** uses the same form as `pilot-2` pairs `[2, 2]` and `[1, 3]`; **this branch** gives the same counts on the pilot-2 form and the pilot-3 form.
+## What the pilot does now
 
-| Submission for "methods" | main: value | main: coverage | branch: value | branch: coverage | Outside bounds |
-|---|---|---|---|---|---|
-| `["Email", "Phone"]` (correct, reordered) | 1/3 | 1/3 | 3/3 | 3/3 | none |
-| `["Phone", "Phone"]` | 1/3 | 1/3 | 2/3 | 3/3 | methods |
-| `"Phone"` | 1/3 | 2/3 | 2/3 | 3/3 | methods |
-| `["Phone", "Email", "Post"]` | 1/3 | 1/3 | 2/3 | 3/3 | methods |
-| `[]` | 1/3 | 1/3 | 2/3 | 2/3 | none (absent) |
+Checked on `pilot-2` and `pilot-metrics-2`.
 
-On main even the correct answer fails, because both multi-select fields are rejected.
+| Check | Result |
+| --- | --- |
+| Write "tick two" | `"cardinality": [2, 2]`. The validator accepts it. |
+| Write "tick at least one" on three options | `[1, 3]`. A pair has no way to leave the maximum out. |
+| Track B, answer `["Phone", "Email"]` | Not a valid entry. Only one string per choice is accepted. |
+| Track B, correct answers to all four fields | 2/4. Both multi-tick fields fail. |
+| Track A, a named bound such as `{"min": 1}` | Cannot be recorded. The reader rejects it. |
 
-## 3. Corpus evidence
+The spec can record "tick two", but its correct answer cannot be scored.
 
-This change adds no new corpus evidence. The motivating cases are the redrawn examples and counts in #34 and the contract agreed in #44. The fixture is synthetic, and no corpus page, identifier or excerpt is included.
+## Corpus evidence
 
-## 4. Change and fixture impact
+Searched the text of the 1,114 parsed pilot forms (994 random, 120 long forms). Patterns were in English, plus a few French, German, Spanish, Japanese and Chinese phrasings. The wording was not checked by fluent speakers. A sample of hits for each pattern was opened to check precision.
 
-| | pilot-2 (unchanged) | pilot-3 (this branch) |
-|---|---|---|
-| Exactly two | `[2, 2]` | `{"min": 2, "max": 2}` |
-| At least one | `[1, 3]` on three options | `{"min": 1}` |
-| At most one | `[0, 1]` | `{"max": 1}` |
-| No stated quantity | omitted | omitted |
+| The form prints | Forms (all) | Organisations | Random stratum | Sample precision |
+| --- | ---: | ---: | ---: | ---: |
+| Tick or select exactly one | 79 | 64 | 47 / 994 | 24 / 25 |
+| Tick all that apply (no quantity) | 22 | 16 | 9 / 994 | 25 / 25 |
+| Tick at least N | 5 | 2 | 1 / 994 | all 5 checked |
+| Tick exactly N, N ≥ 2 | 0 | 0 | 0 | |
+| Tick at most N, N ≥ 2 | 0 | 0 | 0 | |
 
-**Validator.**
-- `FormSpec` reads `pilot-3` with named bounds only, and `pilot-0`–`pilot-2` with pairs only.
-- It rejects empty bounds, explicit nulls, booleans, fractions, negatives, `min > max` and bounds above the option count.
-- `PredictFormSpec` and its JSON schema are unchanged: producers still emit `pilot-2`.
+Repeated copies of one template are counted once in the Organisations column. The "exactly one" forms come from 24 countries.
 
-**Track A.**
-- Old `pilot-2` pairs are compared exactly as before.
-- Other comparisons drop bounds that add nothing (a zero minimum, or a maximum equal to the option count).
-- The new diagnostic `cardinality_bounds` scores each lower and upper bound separately:
+Two of these cases matter for this change:
+- **"Check all that apply" with "you must check at least one":** one template repeated in 4 forms.
+- **"Check at least 2 topics":** one Thai form.
 
-| Prediction | Joint fields | `cardinality min` | `cardinality max` |
-|---|---|---|---|
-| `positional` (pilot-2 pairs) | 3/0/0 | 2/0/0 | 1/0/0 |
-| `invented-maximum` (`{"min": 1, "max": 1}` on updates) | 2/1/1 | 2/0/0 | 1/1/0 |
-| `omitted-minimum` (`{"max": 2}` on methods) | 2/1/1 | 1/0/1 | 1/0/0 |
+The hits for "up to N" were periods, amounts and one list of jurisdictions, which is a repeated entry and not a choice. So for choices, the common bound is "one" and the new bounds are rare. The motivating cases for #44 are attachments ("two photos") and repeated sections, as in the [#34 briefs](https://github.com/globalforms/toolkit/pull/34). Document identifiers and excerpts stay in restricted notes.
 
-From pilot-3 on, an omitted cardinality is a reviewed absence, so an invented maximum counts as a false positive. In older references, only fields that record cardinality are evaluated.
+## Known, inferred and unresolved
 
-**Track B.**
-- A choice answer may be a string or a list. It is compared as a set of distinct options.
-- A list is valid only for a choice field, and an empty list counts as absent.
-- `quantity_violations` reports supplied selections that fall outside the bounds.
+- **Known:**
+  - The pilot-2 validator accepts `[2, 2]`, while Track B rejects a two-item answer.
+  - The contract in #44 was agreed in its discussion.
+  - The counts above.
+- **Inferred:**
+  - That a repeated tick adds nothing. #44 says "Repeating a selection cannot increase the count".
+  - That an empty list is a blank answer. #44 treats "empty collections" as absence.
+- **Unresolved:**
+  - Whether "tick one" means exactly one or at most one (the ambiguous case below).
+  - Distinct document types ("two different forms of ID").
+  - Version names.
 
-**Kept outside ranked scores.** Both new diagnostics are separate functions, so the outputs of `track_a` and `track_b` keep their keys. The published incident scores are unchanged. The incident `[1, 1]` pair, rewritten as `{"min": 1, "max": 1}` in `pilot-3`, gives identical Track A and Track B results on every incident prediction and submission.
+## Proposed change
 
-## 5. Open questions
+| Today (`pilot-2`) | Proposed (`pilot-3`) |
+| --- | --- |
+| `"cardinality": [2, 2]` | `"cardinality": {"min": 2, "max": 2}` |
+| `"cardinality": [1, 3]` on three options | `"cardinality": {"min": 1}` |
+| `"cardinality": [1, 1]` | `"cardinality": {"min": 1, "max": 1}` |
+| omitted | omitted: the form states no quantity |
 
-1. **Version names.** `pilot-3` is a working name for the reader. The scorer stays `pilot-metrics-2`. What should the next schema and scorer versions be called?
-2. **Producer schema.** Should it move to named bounds now, or once with #46 and #47, so producers, prompts and caches change once?
-3. **"Two different forms of ID".** This needs a count of distinct document types, not instances. A uniqueness constraint was suggested in #44 and is not decided. Nothing here encodes it.
-4. **Repeats and attachments.** Bounds for these, and the unconditional group obligation, wait for those field kinds.
+- **Values.**
+  - Whole numbers from 0, with at least one bound given.
+  - Leave out a bound the form does not state.
+  - Neither bound may exceed the number of options, and `min` may not exceed `max`.
+  - Nulls, booleans and fractions are rejected.
+- **Old records.**
+  - `pilot-0` to `pilot-2` keep the pair. `pilot-3` uses names only.
+  - `bounds()` reads both as `(min, max)`.
+  - The producer contract stays `pilot-2`, and its JSON schema is unchanged.
+- **Evidence.** The printed instruction, such as "tick two" or "(select one)".
+- **Track A.**
+  - Old pairs are compared exactly, as published. Other comparisons drop a zero minimum, and a maximum equal to the option count.
+  - The new diagnostic `cardinality_bounds` scores each bound as its own claim. In a `pilot-3` reference, a missing bound means the form states none, so an invented maximum counts.
+  - The ranked components are unchanged.
+- **Track B.**
+  - A choice answer may be a string or a list, compared as a set of options.
+  - The new diagnostic `quantity_violations` lists answers outside the bounds. Blank answers are left to completeness.
+- **Affected parts:**
+  - the schema reader
+  - both scorers
+  - drawing ticks in the notebook
+- **Unaffected parts:**
+  - The prompts don't change, because the producer contract doesn't.
+  - The draft annotation editor ([#22](https://github.com/globalforms/toolkit/pull/22)) does not edit cardinality.
+
+**Track A, in [the sample](../../fixtures/cardinality/review.json)**
+
+| Case | Joint fields | Lower bound | Upper bound |
+| --- | --- | --- | --- |
+| Correct: the same bounds written as `pilot-2` pairs | 4 TP | 3 TP | 2 TP |
+| Mistake: "at least one" read as exactly one | 3 TP, 1 FP, 1 FN | 3 TP | 2 TP, 1 FP |
+| Mistake: "tick two" read as at most two | 3 TP, 1 FP, 1 FN | 2 TP, 1 FN | 2 TP |
+| Ambiguous: "tick one" read as at most one | 3 TP, 1 FP, 1 FN | 2 TP, 1 FN | 2 TP |
+
+**Track B, scenario Robin** (wants phone and email)
+
+| Answer to "tick two" | Before | After | Outside the bounds |
+| --- | --- | --- | --- |
+| Email and Phone | 2/4 | 4/4 | no |
+| Phone twice | 2/4 | 3/4 | yes |
+| Phone only | 2/4 | 3/4 | yes |
+| Phone, Email and Post | 2/4 | 3/4 | yes |
+| nothing ticked | 2/4 | 3/4 | not counted, blank |
+
+"Before" uses the same form written as `pilot-2` pairs on main. Incident, Length and Locker keep their scores. The incident `[1, 1]` rewritten as `{"min": 1, "max": 1}` gives the same scores on both tracks.
+
+## Open questions
+
+- **Does "tick one" mean exactly one or at most one?** A supplied answer always has at least one tick, so Track B treats both readings the same, but Track A scores them differently. Should Track A treat a minimum of one on a choice as no minimum?
+- **What should the next schema and scorer versions be called?** `pilot-3` is a working name.
+- **When should producers move to named bounds?** Now, or together with [#46](https://github.com/globalforms/toolkit/issues/46) and [#47](https://github.com/globalforms/toolkit/issues/47)?
+- **"Provide two different forms of identification".** This counts distinct document types. A uniqueness constraint was suggested in #44 and is not decided.
+- **Attachments and repeated sections.** Their bounds wait for those field kinds.

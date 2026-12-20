@@ -107,6 +107,9 @@ class VersionedChoiceField(ChoiceField):
 
     cardinality: Cardinality | list[int] | None = None
 
+    def __repr_name__(self) -> str:
+        return "ChoiceField"  # Keep notebook output unchanged.
+
 
 class ChoiceRule(Model):
     effect: Literal["applicable", "required"] = "applicable"
@@ -151,6 +154,8 @@ class FormSpec(Model):
                 raise ValueError(f"Named cardinality at {key!r} requires pilot-3")
             if not legacy_version and isinstance(cardinality, list):
                 raise ValueError(f"Use named cardinality bounds at {key!r} in {self.schemaVersion}")
+            if not legacy_version and cardinality is None and "cardinality" in field.model_fields_set:
+                raise ValueError(f"Omit cardinality at {key!r} instead of setting it to null")
             if field.section is not None and field.section not in self.sections:
                 raise ValueError(f"Unknown section {field.section!r}")
             for region in field.regions:
