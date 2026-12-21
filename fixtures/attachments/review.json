@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "pdf": "form.pdf",
+  "reference": "reference.json",
+  "page": 1,
+  "crop": [
+    20,
+    8,
+    510,
+    200
+  ],
+  "track_a": [
+    {
+      "layer": "fields",
+      "spec": "predictions/matches.json",
+      "title": "Every request found",
+      "explanation": "Four requests, each grounded on its own printed clause. All four match, with every document type, the minimum of two photos and both account branches."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/merged-requests.json",
+      "title": "Photo ID and photos merged",
+      "explanation": "One request lists the three ID types and the photo. It overlaps both printed requests, so it cannot be matched to either: two requests missed, one extra, and the minimum of two photos is lost."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/missing-alternative.json",
+      "title": "Missing alternative",
+      "explanation": "The photo ID request leaves out Other photo document. The request is matched but one accepted document type is missing."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/exactly-two-photos.json",
+      "title": "Exactly two photos",
+      "explanation": "The form says Enclose two passport-size photos and states no maximum. Adding a maximum of two invents an upper bound: one false positive."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/shared-sentence.json",
+      "title": "Both bank documents cite the whole line",
+      "explanation": "Ambiguous. The deposit slip and the cancelled cheque are both grounded on the whole line, which covers both printed clauses. Either pairing fits the evidence, so neither request is matched and both rules miss."
+    },
+    {
+      "layer": "rules",
+      "spec": "predictions/swapped-branches.json",
+      "title": "Account branches swapped",
+      "explanation": "Savings requires the cancelled cheque and Cheque requires the deposit slip. The requests match, but both requiredness rules are wrong."
+    }
+  ]
+}

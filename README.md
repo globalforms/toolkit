@@ -127,6 +127,7 @@ Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot note
 | [Incident](fixtures/incident/review.json) | 1 | 5 | 5 | Geometry, field ownership, sections, roles, rules, and when a blank earns credit |
 | [Length](fixtures/length/review.json) | 1 | 1 | 0 | Three identifier fields with different evidence for length and digit constraints |
 | [Cardinality](fixtures/cardinality/review.json) | 1 | 4 | 3 | Tick two, tick at least one and tick one, written as named bounds, with answers that tick too few or too many |
+| [Attachments](fixtures/attachments/review.json) | 1 | 6 | 0 | Document requests without an answer box: types, a minimum of two photos, account branches, and two requests citing one line |
 | [Locker](fixtures/locker/review.json) | 2 | 2 | 2 | Cached Flash-Lite boxes, matched-box IoUs, and role F1 with and without the Custodian default |
 
 ## Learn the spec and metrics
@@ -282,6 +283,12 @@ The `pilot-3` reader writes a choice field's quantity as named inclusive bounds,
 A choice counts distinct selected options. A Track B answer may select one option as a string or several as a list, so `["Email", "Phone"]` matches `["Phone", "Email"]`, and `["Phone", "Phone"]` is one selection. `quantity_violations(output, gold, recovered)` lists the reference fields whose supplied selection falls outside its bounds. Absent answers and status reports are left to completeness.
 
 Track A compares `pilot-2` pairs exactly, as published. Other comparisons drop bounds that add nothing (a zero minimum, or a maximum equal to the option count) and compare the rest. `cardinality_bounds(candidate, gold)` scores each lower and upper bound as separate claims. In a `pilot-3` reference an omitted bound means the form states none, so an invented maximum is a false positive. These two diagnostics are reported outside `track_a` and `track_b`. See the [cardinality fixture](fixtures/cardinality/review.json).
+
+### Document requests
+
+From `pilot-3` a field may be a request for documents, as proposed in [#47](https://github.com/globalforms/toolkit/issues/47): `{"type": "attachment", "options": ["Passport-size photo"], "regions": [], "evidenceIds": ["photos_line"], "cardinality": {"min": 2}}`. `options` lists the document types that satisfy the request. A request has no answer box, so `evidenceIds` must cite the printed request. Its bounds count supplied documents, so they may exceed the number of types. A rule may target a request but not be controlled by one, and a request carries no validations. The producer contract stays `pilot-2`.
+
+Ranked `track_a` leaves requests out, because it matches fields by answer box. `attachment_requests(candidate, gold)` matches requests one to one when their printed-request boxes overlap, and counts a pair only if every largest matching uses it. It scores each request, its label, role, document types and bounds, and the rules that target it, and lists ambiguous requests. Track B does not score supplied documents yet: that needs the rules in [#46](https://github.com/globalforms/toolkit/issues/46). See the [attachments fixture](fixtures/attachments/review.json).
 
 ### Error flags
 

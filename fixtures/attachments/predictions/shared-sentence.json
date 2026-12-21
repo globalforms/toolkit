@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "pilot-3",
+  "fields": {
+    "name": {
+      "label": "Full name",
+      "section": "applicant",
+      "type": "text",
+      "options": {},
+      "regions": [
+        "name_box"
+      ],
+      "evidenceIds": [
+        "name_label"
+      ]
+    },
+    "account_type": {
+      "label": "Account type (tick one)",
+      "section": "applicant",
+      "type": "choice",
+      "options": {
+        "Cheque": "account_cheque",
+        "Savings": "account_savings"
+      },
+      "regions": [
+        "account_cheque",
+        "account_savings"
+      ],
+      "evidenceIds": [
+        "account_label"
+      ],
+      "cardinality": {
+        "min": 1,
+        "max": 1
+      }
+    },
+    "photo_id": {
+      "type": "attachment",
+      "label": "Photo ID",
+      "section": "documents",
+      "evidenceIds": [
+        "photo_id_line"
+      ],
+      "regions": [],
+      "options": [
+        "Passport",
+        "Photo driving licence",
+        "Other photo document"
+      ]
+    },
+    "photos": {
+      "type": "attachment",
+      "label": "Passport-size photos",
+      "section": "documents",
+      "evidenceIds": [
+        "photos_line"
+      ],
+      "regions": [],
+      "options": [
+        "Passport-size photo"
+      ],
+      "cardinality": {
+        "min": 2
+      }
+    },
+    "deposit_slip": {
+      "type": "attachment",
+      "label": "Certified deposit slip",
+      "section": "documents",
+      "evidenceIds": [
+        "bank_line"
+      ],
+      "regions": [],
+      "options": [
+        "Certified deposit slip"
+      ]
+    },
+    "cancelled_cheque": {
+      "type": "attachment",
+      "label": "Cancelled cheque",
+      "section": "documents",
+      "evidenceIds": [
+        "bank_line"
+      ],
+      "regions": [],
+      "options": [
+        "Cancelled cheque"
+      ]
+    }
+  },
+  "sections": {
+    "applicant": {
+      "title": "Account application",
+      "evidenceIds": [
+        "heading"
+      ]
+    },
+    "documents": {
+      "title": "Documents to enclose",
+      "evidenceIds": [
+        "documents_heading"
+      ]
+    }
+  },
+  "regions": {
+    "name_box": {
+      "page": 1,
+      "bbox": [
+        160,
+        52,
+        260,
+        20
+      ]
+    },
+    "account_cheque": {
+      "page": 1,
+      "bbox": [
+        200,
+        86,
+        12,
+        12
+      ]
+    },
+    "account_savings": {
+      "page": 1,
+      "bbox": [
+        300,
+        86,
+        12,
+        12
+      ]
+    }
+  },
+  "evidence": {
+    "heading": {
+      "page": 1,
+      "bbox": [
+        29.0,
+        16.8,
+        147.3,
+        17.1
+      ]
+    },
+    "name_label": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        53.3,
+        50.6,
+        13.6
+      ]
+    },
+    "account_label": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        85.3,
+        118.7,
+        13.7
+      ]
+    },
+    "documents_heading": {
+      "page": 1,
+      "bbox": [
+        29.0,
+        121.1,
+        139.2,
+        14.8
+      ]
+    },
+    "photo_id_line": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        147.4,
+        369.5,
+        13.1
+      ]
+    },
+    "photos_line": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        169.4,
+        163.3,
+        13.1
+      ]
+    },
+    "slip_clause": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        191.4,
+        233.9,
+        13.1
+      ]
+    },
+    "cheque_clause": {
+      "page": 1,
+      "bbox": [
+        284.0,
+        191.4,
+        220.0,
+        13.1
+      ]
+    },
+    "bank_line": {
+      "page": 1,
+      "bbox": [
+        39.0,
+        191.4,
+        465.0,
+        13.1
+      ]
+    }
+  },
+  "rules": [
+    {
+      "effect": "required",
+      "controller": "account_type",
+      "op": "eq",
+      "option": "Savings",
+      "fields": [
+        "deposit_slip"
+      ],
+      "evidenceIds": [
+        "bank_line"
+      ]
+    },
+    {
+      "effect": "required",
+      "controller": "account_type",
+      "op": "eq",
+      "option": "Cheque",
+      "fields": [
+        "cancelled_cheque"
+      ],
+      "evidenceIds": [
+        "bank_line"
+      ]
+    }
+  ],
+  "validations": []
+}

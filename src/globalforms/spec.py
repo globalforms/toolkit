@@ -111,6 +111,31 @@ class VersionedChoiceField(ChoiceField):
         return "ChoiceField"  # Keep notebook output unchanged.
 
 
+class AttachmentField(Model):
+    """A request for supporting documents, from pilot-3.
+
+    Options list the document types that satisfy the request. A request has no answer box:
+    the printed request grounds it, and a box ticked to declare an enclosure is a choice field.
+    """
+
+    type: Literal["attachment"]
+    label: str
+    section: str | None
+    role: str | None = None
+    evidenceIds: Annotated[list[str], Field(min_length=1)]
+    regions: Annotated[list[str], Field(max_length=0)]
+    options: Annotated[list[str], Field(min_length=1)]
+    # Counts supplied documents, so two photos of one type are allowed.
+    cardinality: Cardinality | None = None
+
+    @model_validator(mode="after")
+    def check_options(self):
+        names = [" ".join(option.casefold().split()) for option in self.options]
+        if not all(names) or len(set(names)) != len(names):
+            raise ValueError("Attachment document types must be distinct and nonblank")
+        return self
+
+
 class ChoiceRule(Model):
     effect: Literal["applicable", "required"] = "applicable"
     controller: str
@@ -123,7 +148,7 @@ class ChoiceRule(Model):
 
 class FormSpec(Model):
     schemaVersion: Literal["pilot-0", "pilot-1", "pilot-2", "pilot-3"]
-    fields: dict[str, Annotated[EntryField | VersionedChoiceField, Field(discriminator="type")]]
+    fields: dict[str, Annotated[EntryField | VersionedChoiceField | AttachmentField, Field(discriminator="type")]]
     sections: dict[str, Section]
     regions: dict[str, Anchor]
     evidence: dict[str, Anchor]
@@ -154,6 +179,8 @@ class FormSpec(Model):
                 raise ValueError(f"Named cardinality at {key!r} requires pilot-3")
             if not legacy_version and isinstance(cardinality, list):
                 raise ValueError(f"Use named cardinality bounds at {key!r} in {self.schemaVersion}")
+            if legacy_version and field.type == "attachment":
+                raise ValueError(f"Attachment field at {key!r} requires pilot-3")
             if not legacy_version and cardinality is None and "cardinality" in field.model_fields_set:
                 raise ValueError(f"Omit cardinality at {key!r} instead of setting it to null")
             if field.section is not None and field.section not in self.sections:
@@ -188,7 +215,7 @@ class FormSpec(Model):
                     raise ValueError(f"Unknown validation field {key!r}")
                 if isinstance(validation, (DateFormat, DateValidation)) and self.fields[key].type != "date":
                     raise ValueError(f"Calendar validator requires a date field at {key!r}")
-                if self.fields[key].type == "choice":
+                if self.fields[key].type in ("choice", "attachment"):
                     raise ValueError(f"Expected an entry field at {key!r}")
         for item in [*self.fields.values(), *self.sections.values(), *self.rules, *self.validations]:
             if set(item.evidenceIds) - self.evidence.keys():

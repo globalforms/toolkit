@@ -18,6 +18,7 @@ Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-chang
 | [Annotation and prompt guidance](annotation-and-prompt-guidance.md) | Which conventions should annotators and participants share for grouping, labels, and evidence? |
 | [Signature and stamp requirements](signature-or-stamp-observation.md) | Does the pilot need to distinguish permitted marks, scenario evidence, and submission readiness? |
 | [How many options to tick](cardinality-bounds.md) | Should choice cardinality use named bounds, and how should Track A and Track B score them? [Issue #44](https://github.com/globalforms/toolkit/issues/44) |
+| [Documents to enclose](attachment-fields.md) | Should FormSpec record document requests as attachment fields, and how should Track A match and score them? [Issue #47](https://github.com/globalforms/toolkit/issues/47) |
 
 ## Synthetic worked examples adapted from Jishu Sengupta
 
