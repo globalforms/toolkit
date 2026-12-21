@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from ..spec import LEGACY_VERSIONS, bounds
 from ..validations import DateValidation, wire_validation
 from .alignment import align, matching, normalize
 
@@ -43,6 +44,52 @@ def in_section(spec, field, targets):
             return True
         section = spec["sections"][section].get("parent")
     return False
+
+
+def stated_bounds(field):
+    """(min, max) with bounds that add nothing removed: a zero minimum or a maximum equal to the option count."""
+    low, high = bounds(field.get("cardinality"))
+    if low == 0:
+        low = None
+    if high is not None and field.get("options") and high == len(field["options"]):
+        high = None
+    return low, high
+
+
+def same_cardinality(pred_field, ref_field):
+    a, b = pred_field.get("cardinality"), ref_field["cardinality"]
+    if isinstance(a, list) and isinstance(b, list):
+        return a == b  # Legacy pairs keep their published exact comparison.
+    return stated_bounds(pred_field) == stated_bounds(ref_field)
+
+
+def cardinality_bounds(pred, ref):
+    """Diagnostic TP/FP/FN for each stated lower and upper bound after field alignment.
+
+    From pilot-3 an omitted cardinality is reviewed absence, so an invented bound is a false
+    positive. In earlier references only fields that record cardinality are evaluated.
+    Kept outside track_a so published pilot-2 outputs are unchanged.
+    """
+    _, fields = align(pred, ref)
+    reviewed_absence = ref["schemaVersion"] not in LEGACY_VERSIONS
+    reviewed = {k for k, f in ref["fields"].items() if reviewed_absence or "cardinality" in f}
+    result = {}
+    for index, name in enumerate(("cardinality min", "cardinality max")):
+        claims = []
+        for spec, ids in ((pred, fields), (ref, {k: k for k in ref["fields"]})):
+            found = Counter()
+            for key, field in spec["fields"].items():
+                target = ids.get(key)
+                if (target is None and not reviewed_absence) or (target is not None and target not in reviewed):
+                    continue  # An unmatched prediction counts only against a reviewed absence.
+                value = stated_bounds(field)[index]
+                if value is not None:
+                    found[target or ("unmatched", key), value] += 1
+            claims.append(found)
+        predicted, expected = claims
+        result[name] = counts(sum((predicted & expected).values()), sum(predicted.values()),
+                              sum(expected.values()))
+    return result
 
 
 def choice_condition(rule, answer):
@@ -92,7 +139,7 @@ def track_a(pred, ref, *, default_role=None):
             "type": a["type"] == b["type"],
             "label": normalize(a["label"]) == normalize(b["label"]),
             "option ownership": {k: regions.get(v) for k, v in a["options"].items()} == b["options"],
-            "cardinality": "cardinality" not in b or a.get("cardinality") == b["cardinality"],
+            "cardinality": "cardinality" not in b or same_cardinality(a, b),
         }
 
     checks_by_field = [checks(p, r) for p, r in fields.items()]
