@@ -21,8 +21,17 @@ def answer_marks(spec: FormSpec, entries):
     unplaced = {}
     for key, entry in entries.items():
         field = spec.fields.get(key)
-        if field is None or not isinstance(entry, dict):
-            unplaced[key] = entry
+        if field is None or not isinstance(entry, dict) or field.type == "attachment":
+            unplaced[key] = entry  # A document request has no answer box to draw in.
+            continue
+        if field.options and "value" in entry and isinstance(entry["value"], list):
+            selected = [field.options.get(o) if isinstance(o, str) else None for o in entry["value"]]
+            if not selected or None in selected:
+                unplaced[key] = entry
+                continue
+            for region_id in dict.fromkeys(selected):
+                region = spec.regions[region_id]
+                marks.append(AnswerMark(key, region_id, region.page, tuple(region.bbox), "✓"))
             continue
         if field.options and "value" in entry:
             option = entry["value"]

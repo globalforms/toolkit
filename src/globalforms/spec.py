@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, NonNegativeInt, PositiveInt, model_validator
 
 from .validations import Constraint, DateFormat, DateValidation, ReadableConstraint
 
@@ -45,6 +45,44 @@ class EntryField(FieldSpec):
     options: Annotated[dict[str, str], Field(max_length=0)]
 
 
+class Cardinality(Model):
+    """Inclusive bounds on how many items a supplied answer holds. Omit an unstated bound."""
+
+    min: NonNegativeInt = None
+    max: NonNegativeInt = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_present(cls, data):
+        if isinstance(data, dict):
+            if not data:
+                raise ValueError("Give at least one bound or omit cardinality")
+            if any(value is None for value in data.values()):
+                raise ValueError("Omit an unstated bound instead of setting it to null")
+        return data
+
+    @model_validator(mode="after")
+    def check_order(self):
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError("Cardinality min exceeds max")
+        return self
+
+
+LEGACY_VERSIONS = ("pilot-0", "pilot-1", "pilot-2")
+
+
+def bounds(cardinality) -> tuple[int | None, int | None]:
+    """Read a legacy [min, max] pair or a named object as (min, max); None means unstated."""
+    if cardinality is None:
+        return None, None
+    if isinstance(cardinality, Cardinality):
+        return cardinality.min, cardinality.max
+    if isinstance(cardinality, dict):
+        return cardinality.get("min"), cardinality.get("max")
+    low, high = cardinality
+    return low, high
+
+
 class ChoiceField(FieldSpec):
     type: Literal["choice"]
     options: Annotated[dict[str, str], Field(min_length=1)]
@@ -54,9 +92,47 @@ class ChoiceField(FieldSpec):
     def check_options(self):
         if sorted(self.options.values()) != sorted(set(self.regions)):
             raise ValueError("Each option must own exactly one distinct field region")
-        if self.cardinality is not None:
+        if isinstance(self.cardinality, list):
             if len(self.cardinality) != 2 or not 0 <= self.cardinality[0] <= self.cardinality[1] <= len(self.options):
                 raise ValueError("Invalid selection cardinality")
+        elif self.cardinality is not None:
+            # A choice counts distinct selected options, so neither bound can exceed the option count.
+            if any(bound is not None and bound > len(self.options) for bound in bounds(self.cardinality)):
+                raise ValueError("Selection cardinality exceeds the number of options")
+        return self
+
+
+class VersionedChoiceField(ChoiceField):
+    """Reads positional [min, max] pairs through pilot-2 and named bounds from pilot-3."""
+
+    cardinality: Cardinality | list[int] | None = None
+
+    def __repr_name__(self) -> str:
+        return "ChoiceField"  # Keep notebook output unchanged.
+
+
+class AttachmentField(Model):
+    """A request for supporting documents, from pilot-3.
+
+    Options list the document types that satisfy the request. A request has no answer box:
+    the printed request grounds it, and a box ticked to declare an enclosure is a choice field.
+    """
+
+    type: Literal["attachment"]
+    label: str
+    section: str | None
+    role: str | None = None
+    evidenceIds: Annotated[list[str], Field(min_length=1)]
+    regions: Annotated[list[str], Field(max_length=0)]
+    options: Annotated[list[str], Field(min_length=1)]
+    # Counts supplied documents, so two photos of one type are allowed.
+    cardinality: Cardinality | None = None
+
+    @model_validator(mode="after")
+    def check_options(self):
+        names = [" ".join(option.casefold().split()) for option in self.options]
+        if not all(names) or len(set(names)) != len(names):
+            raise ValueError("Attachment document types must be distinct and nonblank")
         return self
 
 
@@ -71,8 +147,8 @@ class ChoiceRule(Model):
 
 
 class FormSpec(Model):
-    schemaVersion: Literal["pilot-0", "pilot-1", "pilot-2"]
-    fields: dict[str, Annotated[EntryField | ChoiceField, Field(discriminator="type")]]
+    schemaVersion: Literal["pilot-0", "pilot-1", "pilot-2", "pilot-3"]
+    fields: dict[str, Annotated[EntryField | VersionedChoiceField | AttachmentField, Field(discriminator="type")]]
     sections: dict[str, Section]
     regions: dict[str, Anchor]
     evidence: dict[str, Anchor]
@@ -96,7 +172,17 @@ class FormSpec(Model):
     @model_validator(mode="after")
     def check_references(self):
         owned = set()
-        for field in self.fields.values():
+        legacy_version = self.schemaVersion in LEGACY_VERSIONS
+        for key, field in self.fields.items():
+            cardinality = getattr(field, "cardinality", None)
+            if legacy_version and isinstance(cardinality, Cardinality):
+                raise ValueError(f"Named cardinality at {key!r} requires pilot-3")
+            if not legacy_version and isinstance(cardinality, list):
+                raise ValueError(f"Use named cardinality bounds at {key!r} in {self.schemaVersion}")
+            if legacy_version and field.type == "attachment":
+                raise ValueError(f"Attachment field at {key!r} requires pilot-3")
+            if not legacy_version and cardinality is None and "cardinality" in field.model_fields_set:
+                raise ValueError(f"Omit cardinality at {key!r} instead of setting it to null")
             if field.section is not None and field.section not in self.sections:
                 raise ValueError(f"Unknown section {field.section!r}")
             for region in field.regions:
@@ -120,16 +206,16 @@ class FormSpec(Model):
                 raise ValueError("Missing or unknown rule target")
         for validation in self.validations:
             legacy = isinstance(validation, DateValidation)
-            if legacy and self.schemaVersion == "pilot-2":
+            if legacy and self.schemaVersion not in ("pilot-0", "pilot-1"):
                 raise ValueError(f"{validation.kind} is unavailable in {self.schemaVersion}")
-            if not legacy and self.schemaVersion != "pilot-2":
+            if not legacy and self.schemaVersion in ("pilot-0", "pilot-1"):
                 raise ValueError(f"{validation.kind} requires pilot-2")
             for key in validation.fields:
                 if key not in self.fields:
                     raise ValueError(f"Unknown validation field {key!r}")
                 if isinstance(validation, (DateFormat, DateValidation)) and self.fields[key].type != "date":
                     raise ValueError(f"Calendar validator requires a date field at {key!r}")
-                if self.fields[key].type == "choice":
+                if self.fields[key].type in ("choice", "attachment"):
                     raise ValueError(f"Expected an entry field at {key!r}")
         for item in [*self.fields.values(), *self.sections.values(), *self.rules, *self.validations]:
             if set(item.evidenceIds) - self.evidence.keys():
@@ -140,6 +226,8 @@ class FormSpec(Model):
 class PredictFormSpec(FormSpec):
     """Current output contract supplied to producers. FormSpec also reads archived versions."""
     schemaVersion: Literal["pilot-2"]
+    # The pilot-2 producer contract keeps the positional pair until the next version is agreed.
+    fields: dict[str, Annotated[EntryField | ChoiceField, Field(discriminator="type")]]
     validations: list[Constraint]
 
 

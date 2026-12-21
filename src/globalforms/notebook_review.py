@@ -10,7 +10,8 @@ import matplotlib.pyplot as plt
 from IPython.display import HTML, Markdown, display
 
 from .completions import answer_marks, compare_completions
-from .metrics import SCORER_VERSION, TrackAFlag, f1, track_a, track_a_flags, track_b, track_b_flags
+from .metrics import (SCORER_VERSION, TrackAFlag, attachment_requests, f1, track_a, track_a_flags, track_b,
+                      track_b_flags)
 from .metrics.alignment import align, region_iou
 from .metrics.track_a import choice_condition
 from .overlays import compare_layer, draw_layer, draw_region_pair, page_axes, page_marks
@@ -151,19 +152,37 @@ def show_track_a(review, paper, page_size, plot_dir):
         title = case.title or layer.title()
         flags = track_a_flags(scores, diagnostics)
         recovery_flags.append((title, flags))
-        figure.suptitle(f"{title}   ·   {tp} TP, {fp} FP, {fn} FN ({TrackAFlag(layer).label})")
+        component = TrackAFlag(layer).label
+        requests = None
+        if any(field["type"] == "attachment" for field in reference["fields"].values()):
+            requests = attachment_requests(candidate, reference, default_role=default_role)
+            if layer == "fields":
+                (tp, fp, fn), component = requests["requests"], "Document requests"
+            elif layer == "rules":
+                (tp, fp, fn), component = requests["requiredness"], "Document requiredness"
+        figure.suptitle(f"{title}   ·   {tp} TP, {fp} FP, {fn} FN ({component})")
 
         ranked = "   ·   ".join(format_score(TrackAFlag(key).label, counts) for key, counts in scores.items())
         diagnostic = "   ·   ".join(format_score(flag.label, diagnostics[flag])
                                   for flag in (TrackAFlag.REQUIREDNESS, TrackAFlag.VALIDATION))
         caption = fill(case.explanation, width=108)
         role_note = f"Default role: {default_role}" if default_role is not None else "No default role"
-        figure.supxlabel(f"{caption}\n\nRanked F1    {ranked}\nDiagnostic F1    {diagnostic}   ·   {role_note}", fontsize=10)
+        summary = f"{caption}\n\nRanked F1    {ranked}\nDiagnostic F1    {diagnostic}   ·   {role_note}"
+        if requests is not None:
+            shown = ("requests", "document types", "cardinality min", "cardinality max", "requiredness")
+            aligned, total = requests["coverage"]
+            ambiguous = f"   ·   ambiguous: {', '.join(requests['ambiguous'])}" if requests["ambiguous"] else ""
+            summary += ("\nDocument requests F1    "
+                        + "   ·   ".join(format_score(key.capitalize(), requests[key]) for key in shown)
+                        + f"   ·   matched {aligned} of {total}{ambiguous}")
+        figure.supxlabel(summary, fontsize=10)
         stem = f"{index:02d}-{layer}"
         figure.savefig(plot_dir / f"{stem}.png", dpi=160, facecolor="white", bbox_inches="tight")
         write_json(plot_dir / f"{stem}.predicted.json", candidate)
         report = {"scorer_version": SCORER_VERSION, "default_role": default_role,
                   "components": scores, "diagnostics": diagnostics, "flags": flags}
+        if requests is not None:
+            report["document requests"] = requests
         if case.model:
             report["model"] = case.model
         write_json(plot_dir / f"{stem}.scores.json", report)

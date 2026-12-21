@@ -2,8 +2,9 @@
 
 from collections import Counter
 
+from ..spec import LEGACY_VERSIONS, bounds
 from ..validations import DateValidation, wire_validation
-from .alignment import align, matching, normalize
+from .alignment import align, hit, matching, normalize
 
 
 def counts(tp, predicted, reference):
@@ -45,6 +46,53 @@ def in_section(spec, field, targets):
     return False
 
 
+def stated_bounds(field):
+    """(min, max) with bounds that add nothing removed: a zero minimum or a maximum equal to the option count."""
+    low, high = bounds(field.get("cardinality"))
+    if low == 0:
+        low = None
+    if high is not None and field.get("options") and high == len(field["options"]):
+        high = None
+    return low, high
+
+
+def same_cardinality(pred_field, ref_field):
+    a, b = pred_field.get("cardinality"), ref_field["cardinality"]
+    if isinstance(a, list) and isinstance(b, list):
+        return a == b  # Legacy pairs keep their published exact comparison.
+    return stated_bounds(pred_field) == stated_bounds(ref_field)
+
+
+def cardinality_bounds(pred, ref):
+    """Diagnostic TP/FP/FN for each stated lower and upper bound after field alignment.
+
+    From pilot-3 an omitted cardinality is reviewed absence, so an invented bound is a false
+    positive. In earlier references only fields that record cardinality are evaluated.
+    Kept outside track_a so published pilot-2 outputs are unchanged.
+    """
+    pred, ref = without_attachments(pred), without_attachments(ref)
+    _, fields = align(pred, ref)
+    reviewed_absence = ref["schemaVersion"] not in LEGACY_VERSIONS
+    reviewed = {k for k, f in ref["fields"].items() if reviewed_absence or "cardinality" in f}
+    result = {}
+    for index, name in enumerate(("cardinality min", "cardinality max")):
+        claims = []
+        for spec, ids in ((pred, fields), (ref, {k: k for k in ref["fields"]})):
+            found = Counter()
+            for key, field in spec["fields"].items():
+                target = ids.get(key)
+                if (target is None and not reviewed_absence) or (target is not None and target not in reviewed):
+                    continue  # An unmatched prediction counts only against a reviewed absence.
+                value = stated_bounds(field)[index]
+                if value is not None:
+                    found[target or ("unmatched", key), value] += 1
+            claims.append(found)
+        predicted, expected = claims
+        result[name] = counts(sum((predicted & expected).values()), sum(predicted.values()),
+                              sum(expected.values()))
+    return result
+
+
 def choice_condition(rule, answer):
     if rule["op"] not in {"eq", "ne"}:
         raise ValueError("Only choice equality and inequality are supported")
@@ -77,12 +125,96 @@ def rule_edges(spec, ref, alignment, effect="applicable"):
     return result
 
 
+def without_attachments(spec):
+    """Drop document requests and their rule targets. Ranked Track A matches fields by answer box."""
+    attachments = {k for k, f in spec["fields"].items() if f["type"] == "attachment"}
+    if not attachments:
+        return spec
+    rules = []
+    for rule in spec["rules"]:
+        targets = [k for k in rule.get("fields", ()) if k not in attachments]
+        if targets or rule.get("sections"):
+            rules.append({**rule, "fields": targets})
+    fields = {k: f for k, f in spec["fields"].items() if k not in attachments}
+    return {**spec, "fields": fields, "rules": rules}
+
+
+def attachment_rules(spec):
+    """Keep only the rule targets that are document requests, listed or reached through a section."""
+    rules = []
+    for rule in spec["rules"]:
+        targets = {k for k in rule.get("fields", ()) if spec["fields"][k]["type"] == "attachment"}
+        targets.update(k for k, f in spec["fields"].items()
+                       if f["type"] == "attachment" and in_section(spec, f, rule.get("sections", ())))
+        if targets:
+            rules.append({**rule, "fields": sorted(targets), "sections": []})
+    return {**spec, "rules": rules}
+
+
+def attachment_requests(pred, ref, *, default_role=None):
+    """Diagnostic TP/FP/FN for document requests, which have no answer box.
+
+    Requests are matched one to one when their printed-request evidence overlaps. A pair counts
+    only if every largest one-to-one matching uses it. The other candidates are reported as
+    ambiguous and earn nothing. Document types never break a tie, because they are scored.
+    Kept outside track_a until the fixtures and this alignment are reviewed.
+    """
+    pa = {k: f for k, f in pred["fields"].items() if f["type"] == "attachment"}
+    ra = {k: f for k, f in ref["fields"].items() if f["type"] == "attachment"}
+    candidates = {(p, r) for p in pa for r in ra
+                  if any(hit(pred["evidence"][a], ref["evidence"][b])
+                         for a in pa[p]["evidenceIds"] for b in ra[r]["evidenceIds"])}
+
+    def largest(excluded=None):
+        return len(matching(pa, ra, lambda p, r: int((p, r) in candidates and (p, r) != excluded)))
+
+    size = largest()
+    pairs = dict(edge for edge in candidates if largest(edge) < size)
+    ambiguous = sorted({r for _, r in candidates} - set(pairs.values()))
+
+    def types(field):
+        return {normalize(option) for option in field["options"]}
+
+    def stated(field):
+        low, high = bounds(field.get("cardinality"))
+        return (None if low == 0 else low), high
+
+    checks = {p: {"document types": types(pa[p]) == types(ra[r]),
+                  "label": normalize(pa[p]["label"]) == normalize(ra[r]["label"]),
+                  "role": inherited_role(pred, pa[p], default_role) == inherited_role(ref, ra[r], default_role),
+                  "cardinality": stated(pa[p]) == stated(ra[r])}
+              for p, r in pairs.items()}
+    result = {"requests": counts(sum(all(c.values()) for c in checks.values()), len(pa), len(ra))}
+    for key in ("label", "role"):
+        result[key] = counts(sum(c[key] for c in checks.values()), len(pa), len(ra))
+    result["document types"] = counts(sum(len(types(pa[p]) & types(ra[r])) for p, r in pairs.items()),
+                                      sum(len(types(f)) for f in pa.values()),
+                                      sum(len(types(f)) for f in ra.values()))
+    for index, name in enumerate(("cardinality min", "cardinality max")):
+        predicted = Counter((pairs.get(k, ("unmatched", k)), stated(f)[index])
+                            for k, f in pa.items() if stated(f)[index] is not None)
+        expected = Counter((k, stated(f)[index]) for k, f in ra.items() if stated(f)[index] is not None)
+        result[name] = counts(sum((predicted & expected).values()), sum(predicted.values()),
+                              sum(expected.values()))
+    _, fields = align(pred, ref)
+    ids = {**fields, **pairs}
+    for name, effect in (("applicability", "applicable"), ("requiredness", "required")):
+        p_edges = rule_edges(attachment_rules(pred), ref, ids, effect)
+        r_edges = rule_edges(attachment_rules(ref), ref, {k: k for k in ref["fields"]}, effect)
+        result[name] = counts(sum((p_edges & r_edges).values()), sum(p_edges.values()),
+                              sum(r_edges.values()))
+    result["coverage"] = (len(pairs), len(ra))
+    result["ambiguous"] = ambiguous
+    return result
+
+
 def track_a(pred, ref, *, default_role=None):
     """Return ranked and diagnostic TP/FP/FN counts for the two specs.
 
     Both specs use the field role, then the nearest ancestor section role, then
     the evaluator's optional default_role.
     """
+    pred, ref = without_attachments(pred), without_attachments(ref)
     regions, fields = align(pred, ref)
     pf, rf = pred["fields"], ref["fields"]
 
@@ -92,7 +224,7 @@ def track_a(pred, ref, *, default_role=None):
             "type": a["type"] == b["type"],
             "label": normalize(a["label"]) == normalize(b["label"]),
             "option ownership": {k: regions.get(v) for k, v in a["options"].items()} == b["options"],
-            "cardinality": "cardinality" not in b or a.get("cardinality") == b["cardinality"],
+            "cardinality": "cardinality" not in b or same_cardinality(a, b),
         }
 
     checks_by_field = [checks(p, r) for p, r in fields.items()]

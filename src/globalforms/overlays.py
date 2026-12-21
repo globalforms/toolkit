@@ -3,7 +3,7 @@
 from dataclasses import asdict, dataclass
 from typing import Iterable, Literal
 
-from .spec import FormSpec
+from .spec import FormSpec, bounds
 from .validations import describe
 
 Layer = Literal["geometry", "fields", "sections", "roles", "rules", "validation"]
@@ -50,6 +50,9 @@ def page_marks(spec: FormSpec, page: int, *, default_role: str | None = None) ->
         while section_id is not None:
             ancestors.append(section_id)
             section_id = spec.sections[section_id].parent
+        if field.type == "attachment":
+            marks.extend(_request_marks(spec, field_id, field, page, ancestors))
+            continue
         for region_id in field.regions:
             region = spec.regions[region_id]
             if region.page != page:
@@ -91,6 +94,40 @@ def page_marks(spec: FormSpec, page: int, *, default_role: str | None = None) ->
                 condition = f"{control.label} {op} {rule.option}"
                 add("rules", f"{condition} → {rule.effect}", widget, spec.regions[widget],
                     condition=condition, effect=rule.effect)
+    return marks
+
+
+def _count(cardinality):
+    low, high = bounds(cardinality)
+    if low is not None and low == high:
+        return f" (exactly {low})"
+    if low is not None and high is not None:
+        return f" ({low} to {high})"
+    if low is not None:
+        return f" (at least {low})"
+    return f" (at most {high})" if high is not None else ""
+
+
+def _request_marks(spec, field_id, field, page, ancestors):
+    """A document request has no answer box, so mark it on its printed request."""
+    marks = []
+    label = f"{field.label}: {' / '.join(field.options)}{_count(field.cardinality)}"
+    for key in field.evidenceIds:
+        anchor = spec.evidence[key]
+        if anchor.page != page:
+            continue
+        box = tuple(anchor.bbox)
+        marks.append(Mark("fields", page, field_id, key, box, label, field_id, field_type=field.type))
+        for rule in spec.rules:
+            if field_id not in rule.fields and not any(s in rule.sections for s in ancestors):
+                continue
+            control = spec.fields[rule.controller]
+            widget = control.options[rule.option]
+            source = spec.regions[widget]
+            condition = f"{control.label} {'=' if rule.op == 'eq' else '≠'} {rule.option}"
+            marks.append(Mark("rules", page, field_id, key, box, f"{condition} → {rule.effect}", widget,
+                              source.page, tuple(source.bbox), field_type=field.type,
+                              condition=condition, effect=rule.effect))
     return marks
 
 

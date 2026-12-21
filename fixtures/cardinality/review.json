@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "pdf": "form.pdf",
+  "reference": "reference.json",
+  "page": 1,
+  "crop": [
+    20,
+    10,
+    390,
+    235
+  ],
+  "track_a": [
+    {
+      "layer": "fields",
+      "spec": "predictions/positional.json",
+      "title": "The same bounds as pilot-2 pairs",
+      "explanation": "[2, 2], [1, 3] and [1, 1] state the same bounds as the reference. On three options, a maximum of three adds nothing, so every field matches."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/invented-maximum.json",
+      "title": "Invented maximum",
+      "explanation": "The form says Tick at least one and states no maximum. Predicting exactly one invents a maximum: one false positive for the upper bound."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/omitted-minimum.json",
+      "title": "Omitted minimum",
+      "explanation": "The form says Tick two. Predicting only a maximum of two misses the minimum: one false negative for the lower bound."
+    },
+    {
+      "layer": "fields",
+      "spec": "predictions/tick-one-as-maximum.json",
+      "title": "Tick one read as at most one",
+      "explanation": "Ambiguous. The reference reads tick one as exactly one. Reading it as at most one drops the minimum, yet any supplied answer holds at least one option, so Track B cannot tell the two apart."
+    }
+  ],
+  "track_b": [
+    {
+      "scenario_file": "scenarios/robin.txt",
+      "expected": "expected/robin.json",
+      "title": "Two methods in either order",
+      "submitted": "submissions/reordered.json",
+      "explanation": "Email and Phone is the same selection as Phone and Email. All four answers are correct."
+    },
+    {
+      "scenario_file": "scenarios/robin.txt",
+      "expected": "expected/robin.json",
+      "title": "One method ticked twice",
+      "submitted": "submissions/duplicate.json",
+      "explanation": "Repeating Phone adds nothing. One selection falls below the minimum of two."
+    },
+    {
+      "scenario_file": "scenarios/robin.txt",
+      "expected": "expected/robin.json",
+      "title": "Three methods",
+      "submitted": "submissions/three-selections.json",
+      "explanation": "The form asks for two. Three selections exceed the maximum."
+    }
+  ]
+}
