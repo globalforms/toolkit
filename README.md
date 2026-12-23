@@ -2,6 +2,8 @@
 
 This repository contains the GlobalForms competition pilot for Track A (form specification recovery) and Track B (scenario-based form completion).
 
+See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support, open proposals and remaining decisions.
+
 ## Quickstart
 
 Install Git and uv. Within a clone of this repository, run the following from the root using Python 3.10 or later. The initial dependency install may need network access. The fixture itself runs locally with no API keys, notebook extras, or Poppler.
