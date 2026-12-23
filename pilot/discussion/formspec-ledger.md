@@ -1,0 +1,50 @@
+# Advanced FormSpec attributes
+
+Reviewed 23 December 2026 against [main at 29eb2a4](https://github.com/globalforms/toolkit/tree/29eb2a4). The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
+
+**Review priority** — Check choice bounds in [PR #48] before attachment fields in [PR #49]. Even if both merge, repeated records, conditional attachment requests and Track B attachment completion will still need work.
+
+## Field structure and rules
+
+| Attribute | Current schema and scoring | Pending work and status |
+| --- | --- | --- |
+| Choice cardinality | A choice can carry `[min, max]`. Track A checks it when present in the reference. Track B compares a single value. | **Open** [PR #48] adds named bounds and multi-select answers. [#44] also covers attachment and record counts. |
+| Attachments | A checkbox can record a declaration. There is no field for the supporting documents themselves. | **Open** [PR #49] builds on [PR #48] and adds a Track A diagnostic for examples 3 and 4 of [#47]. Examples 1, 2 and 5 depend on [#46]. Track B remains open. |
+| Repeated records | Sections can nest. There is no repeat declaration or matching of record instances. | **Discussion** [Repeating blocks](repeats-5-pages.md) and [#44]. Define instance alignment and count records independently of printed rows. |
+| Composite fields | Fields can own multiple regions. Only sections have a parent link. | **Decision pending** [#40]. Test whether a parent field adds meaning and how to avoid scoring a child twice. |
+| Tables | Regions have page coordinates. No explicit row, column or header links. | **Investigation** [#41]. Compare recovery from geometry and evidence with explicit table annotations. |
+| Applicability | A choice option can activate fields or sections through `eq` or `ne`. Track A scores rule edges. Track B uses reviewed expected entries to identify active fields. | **Proposal** [#46] extends conditions to presence, combinations of facts and cross-field consistency. |
+| Requiredness | Choice-triggered `required` rules have a separate Track A diagnostic. Track B can credit a missing answer when expected. Its `complete` result measures case success, not submission readiness. | **Proposal** [#46] covers unconditional and scoped obligations. [#7] needs a separate readiness check with required, optional and prefilled cases. |
+| Roles and section titles | Track A scores section membership and resolves roles from field, ancestor sections, then evaluator default. Titles are stored without a separate title score. | **Discussion** [Roles](role-evaluation.md) and [section titles](section-titles-5-pages.md). Decide how section context distinguishes similar fields and actors. |
+| Evidence | Fields, sections, rules and validations can cite anchors. Track A compares validation claims independently of citation quality. | **Proposal** [#39] measures field evidence recovery alongside alignment coverage. |
+
+## Answer types and rendering
+
+| Attribute | Current schema and scoring | Pending work and status |
+| --- | --- | --- |
+| Types and printed constraints | Types are `text`, `date` and `choice`. Track A scores type in the field match and reports a separate diagnostic for date format, length, ASCII digits and checksum claims. Track B does not run these predicates on every entry. | **Proposal** [#9]. Separate numeric types from identifiers and test document constraints during completion. |
+| Calendar and date format | The producer supports three date masks. Track B compares dates using Python’s ISO date parser. | **Draft** [PR #35] adds the Republic of China calendar and grades dates as printed. Resolve the interchange format and add reviewed examples. |
+| Numbers and units | No numeric field type or unit property. The scorer has no unit conversion. | **Discussion** [Numbers](numbers-5-pages.md) and [units](units-5-pages.md). Specify when formatting or conversion preserves the answer. |
+| Marking instructions | Option ownership links a choice to its region. There is no explicit marking instruction. | **Draft examples** [PR #42] proposes field-level `renderAs`. Decide which instructions affect completion. |
+| Signatures and stamps | No dedicated representation for permitted marks or signing authority. | **Discussion** [Signature and stamp requirements](signature-or-stamp-observation.md). Separate what the form permits from what the scenario supplies. |
+| Labels and text variants | Track A compares normalized labels. Track B compares normalized text with no list of accepted variants. | **Discussion** [Labels](labels-5-pages.md) and [text renderings](text-renderings-5-pages.md). Define acceptable differences separately for each track. |
+| Narratives | Free text uses the same comparison as short text. | **Discussion** [Narratives](narratives-5-pages.md). Decide how to credit equivalent facts in different wording. |
+
+## Updating the ledger
+
+When a PR merges, check the [schema](../../src/globalforms/spec.py), [Track A](../../src/globalforms/metrics/track_a.py), [Track B](../../src/globalforms/metrics/track_b.py) and [tests](../../tests/). Update the review date and commit, move verified behavior into the current column and retain any outstanding examples or decisions. [PR #34] collects worked examples for review. The end-to-end audit is tracked in [#6].
+
+[#6]: https://github.com/globalforms/toolkit/issues/6
+[#7]: https://github.com/globalforms/toolkit/issues/7
+[#9]: https://github.com/globalforms/toolkit/issues/9
+[#39]: https://github.com/globalforms/toolkit/issues/39
+[#40]: https://github.com/globalforms/toolkit/issues/40
+[#41]: https://github.com/globalforms/toolkit/issues/41
+[#44]: https://github.com/globalforms/toolkit/issues/44
+[#46]: https://github.com/globalforms/toolkit/issues/46
+[#47]: https://github.com/globalforms/toolkit/issues/47
+[PR #34]: https://github.com/globalforms/toolkit/pull/34
+[PR #35]: https://github.com/globalforms/toolkit/pull/35
+[PR #42]: https://github.com/globalforms/toolkit/pull/42
+[PR #48]: https://github.com/globalforms/toolkit/pull/48
+[PR #49]: https://github.com/globalforms/toolkit/pull/49
