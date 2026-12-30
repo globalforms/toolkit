@@ -2,14 +2,14 @@
 
 Reviewed 30 December 2026 against [main at 29eb2a4](https://github.com/globalforms/toolkit/tree/29eb2a4). The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
 
-**Review priority** — Check choice bounds in [PR #48] before attachment fields in [PR #49]. Even if both merge, repeated records, conditional attachment requests and Track B attachment completion will still need work.
+**Review priority** — Review choice bounds and attachment requests together in [PR #49], which includes [PR #48]. Rules for multi-select controllers, conditional document requests and Track B attachment completion remain open under [#46]. Repeated records remain separate under [#44].
 
 ## Field structure and rules
 
 | Attribute | Current schema and scoring | Pending work and status |
 | --- | --- | --- |
-| Choice cardinality | A choice can carry `[min, max]`. Track A checks it when present in the reference. Track B compares a single value. | **Open** [PR #48] adds named bounds and multi-select answers. [#44] also covers attachment and record counts. |
-| Attachments | A checkbox can record a declaration. There is no field for the supporting documents themselves. | **Open** [PR #49] builds on [PR #48] and adds a Track A diagnostic for examples 3 and 4 of [#47]. Examples 1, 2 and 5 depend on [#46]. Track B remains open. |
+| Choice cardinality | A choice can carry `[min, max]`. Track A checks it when present in the reference. Track B compares a single value. | **Open** [PR #49] adds named bounds and multi-select answers for `pilot-3` references. Earlier references retain scalar scoring. [#44] also covers attachment and record counts. |
+| Attachments | A checkbox can record a declaration. There is no field for the supporting documents themselves. | **Open** [PR #49] adds a Track A diagnostic for examples 3 and 4 of [#47]. Examples 1, 2 and 5 depend on [#46]. Track B remains open. |
 | Repeated records | Sections can nest. There is no repeat declaration or matching of record instances. | **Discussion** [Repeating blocks](repeats-5-pages.md) and [#44]. Define instance alignment and count records independently of printed rows. |
 | Composite fields | Fields can own multiple regions. Only sections have a parent link. | **Decision pending** [#40]. Test whether a parent field adds meaning and how to avoid scoring a child twice. |
 | Tables | Regions have page coordinates. No explicit row, column or header links. | **Investigation** [#41]. Compare recovery from geometry and evidence with explicit table annotations. |

@@ -4,7 +4,7 @@ This repository contains the GlobalForms competition pilot for Track A (form spe
 
 See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support and open proposals.
 
-**Rules status (30 December 2026)** — [#46](https://github.com/globalforms/toolkit/issues/46) is under discussion. The proposed rules still need Track B scenario tests. The pilot-2 schema and scoring are unchanged.
+**Rules status (30 December 2026)** — [#46](https://github.com/globalforms/toolkit/issues/46) is under discussion. [#49](https://github.com/globalforms/toolkit/pull/49) combines choice bounds and attachment requests. Conditional requests and Track B attachment completion still depend on the rules proposal. The pilot-2 schema and scoring are unchanged.
 
 ## Quickstart
 
