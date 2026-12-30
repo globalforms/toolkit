@@ -35,10 +35,17 @@ The [28 December clarification](https://github.com/globalforms/toolkit/issues/46
 | Types and printed constraints | Types are `text`, `date` and `choice`. Track A scores type in the field match and reports a separate diagnostic for date format, length, ASCII digits and checksum claims. Track B does not run these predicates on every entry. | **Proposal** [#9]. Separate numeric types from identifiers and test document constraints during completion. |
 | Calendar and date format | The producer supports three date masks. Track B compares dates using Python’s ISO date parser. | **Draft** [PR #35] adds the Republic of China calendar and grades dates as printed. Resolve the interchange format and add reviewed examples. |
 | Numbers and units | No numeric field type or unit property. The scorer has no unit conversion. | **Discussion** [Numbers](numbers-5-pages.md) and [units](units-5-pages.md). Specify when formatting or conversion preserves the answer. |
-| Marking instructions | Option ownership links a choice to its region. There is no explicit marking instruction. | **Draft examples** [PR #42] proposes field-level `renderAs`. Decide which instructions affect completion. |
+| Marking instructions | Option ownership links a choice to its region. There is no explicit marking instruction. | **Proposal** [PR #34] includes the marking examples from #42 and proposes field-level `renderAs`. Decide which instructions affect completion. |
 | Signatures and stamps | No dedicated representation for permitted marks or signing authority. | **Discussion** [Signature and stamp requirements](signature-or-stamp-observation.md). Separate what the form permits from what the scenario supplies. |
 | Labels and text variants | Track A compares normalized labels. Track B compares normalized text with no list of accepted variants. | **Discussion** [Labels](labels-5-pages.md) and [text renderings](text-renderings-5-pages.md). Define acceptable differences separately for each track. |
 | Narratives | Free text uses the same comparison as short text. | **Discussion** [Narratives](narratives-5-pages.md). Decide how to credit equivalent facts in different wording. |
+
+## Related reviews
+
+- [PR #22] provides an incident geometry editor and FormSpec round-trip test. Semantic editing remains separate.
+- [PR #34] combines the illustrated observations and rendering proposal. Its rule and repeat examples retain earlier encodings for comparison.
+- [PR #43] combines the recovery audit, geometry experiment and annotation guidance from #31. Check association separately from overlap. Published scoring remains unchanged.
+- [PR #35] remains a separate calendar proposal. Reconcile its Track B changes with [PR #49] before merging both.
 
 ## Updating the ledger
 
@@ -55,6 +62,7 @@ When a PR merges, check the [schema](../../src/globalforms/spec.py), [Track A](.
 [#47]: https://github.com/globalforms/toolkit/issues/47
 [PR #34]: https://github.com/globalforms/toolkit/pull/34
 [PR #35]: https://github.com/globalforms/toolkit/pull/35
-[PR #42]: https://github.com/globalforms/toolkit/pull/42
+[PR #22]: https://github.com/globalforms/toolkit/pull/22
+[PR #43]: https://github.com/globalforms/toolkit/pull/43
 [PR #48]: https://github.com/globalforms/toolkit/pull/48
 [PR #49]: https://github.com/globalforms/toolkit/pull/49
