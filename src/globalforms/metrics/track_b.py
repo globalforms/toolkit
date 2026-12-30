@@ -35,8 +35,8 @@ def selection(value):
     return frozenset(value) if isinstance(value, list) else frozenset([value])
 
 
-def same_answer(pred, ref, field):
-    if not valid_entry(pred, field["type"]) or pred.keys() != ref.keys():
+def same_answer(pred, ref, field, *, multi_select=False):
+    if not valid_entry(pred, field["type"] if multi_select else None) or pred.keys() != ref.keys():
         return False
     if "status" in ref:
         return pred["status"] == ref["status"]
@@ -47,7 +47,7 @@ def same_answer(pred, ref, field):
         except (TypeError, ValueError):
             return False
     if field["options"]:
-        if isinstance(a, (str, list)) and isinstance(b, (str, list)):
+        if multi_select and isinstance(a, (str, list)) and isinstance(b, (str, list)):
             return selection(a) == selection(b)
         return a == b
     return normalize(a) == normalize(b)
@@ -56,6 +56,8 @@ def same_answer(pred, ref, field):
 def track_b(output, expected, ref, recovered=None):
     """Grade one case. Omit recovered for oracle mode; otherwise align by grounding."""
     bound = {k: k for k in ref["fields"]} if recovered is None else align(recovered, ref)[1]
+    # The reviewed reference determines the answer contract even in recovered mode.
+    multi_select = ref.get("schemaVersion") == "pilot-3"
     submitted = {bound[k]: v for k, v in output.items() if k in bound}
     unmatched_ids = [key for key in output if key not in bound]
     unmatched = len(unmatched_ids)
@@ -66,9 +68,10 @@ def track_b(output, expected, ref, recovered=None):
                           if k not in submitted and answer == {"status": "missing"}}
     correct = accepted_omissions | {
         k for k, answer in expected.items()
-        if same_answer(submitted.get(k), answer, ref["fields"][k])
+        if same_answer(submitted.get(k), answer, ref["fields"][k], multi_select=multi_select)
     }
-    covered = sum(valid_entry(submitted.get(k), ref["fields"][k]["type"]) for k in expected)
+    covered = sum(valid_entry(submitted.get(k), ref["fields"][k]["type"] if multi_select else None)
+                  for k in expected)
     inactive_written = len(inactive & submitted.keys())
     extra_entries = inactive_written + unmatched
     success = len(correct) == len(expected) and extra_entries == 0

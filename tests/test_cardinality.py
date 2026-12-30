@@ -143,7 +143,16 @@ class TrackBCardinalityTests(TestCase):
         for name, expected in cases.items():
             with self.subTest(name):
                 self.assertEqual(self.score(name), expected)
-                self.assertEqual(self.score(name, positional), expected)
+                self.assertEqual(self.score(name, positional)[0], (2, 4))
+
+    def test_reference_version_controls_list_answers(self):
+        legacy = load(CARDINALITY / "predictions/positional.json")
+        answer = {"methods": {"value": ["Phone", "Email"]}}
+        for recovered in (None, self.ref):
+            result = track_b(answer, answer, legacy, recovered)
+            self.assertEqual((result["value"], result["coverage"]), ((0, 1), (0, 1)))
+        result = track_b(answer, answer, self.ref, legacy)
+        self.assertEqual((result["value"], result["coverage"]), ((1, 1), (1, 1)))
 
     def test_quantity_skips_absent_answers_and_maps_recovered_ids(self):
         self.assertEqual(quantity_violations({"methods": {"status": "missing"}}, self.ref), [])

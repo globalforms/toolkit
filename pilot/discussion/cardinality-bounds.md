@@ -92,7 +92,7 @@ The hits for "up to N" were periods, amounts and one list of jurisdictions, whic
   - The new diagnostic `cardinality_bounds` scores each bound as its own claim. In a `pilot-3` reference, a missing bound means the form states none, so an invented maximum counts.
   - The ranked components are unchanged.
 - **Track B.**
-  - A choice answer may be a string or a list, compared as a set of options.
+  - With a `pilot-3` reference, choice answers may be strings or lists and are compared as sets. Earlier references keep scalar scoring, including when a recovered form uses newer bounds.
   - The new diagnostic `quantity_violations` lists answers outside the bounds. Blank answers are left to completeness.
 - **Affected parts:**
   - the schema reader
