@@ -34,7 +34,7 @@ Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-chang
 
 ## Observed in pilot-corpus forms, with pictures
 
-The first nine briefs each show five forms from the pilot corpus. The field rendering brief revisits three excerpts and adds two synthetic contrasts. Each brief reads Problem, Examples, Solution. The pictures are redrawn excerpts in our own wording: they keep each form's layout and mark what the example is about, without corpus page images, document identifiers or original text.
+The first nine briefs each show five forms from the pilot corpus. The field rendering brief revisits three excerpts and adds two synthetic contrasts. The attachment examples follow [#49](https://github.com/globalforms/toolkit/pull/49). The rules and repeats briefs distinguish current discussions from earlier encodings. Field rendering remains a proposal. The pictures are redrawn excerpts in our own wording: they keep each form's layout and mark what the example is about, without corpus page images, document identifiers or original text.
 
 | Read | Decision for review |
 | --- | --- |

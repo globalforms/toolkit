@@ -108,6 +108,14 @@ write this rule at all.
 
 ## Solution
 
+The [current discussion in #46](https://github.com/globalforms/toolkit/issues/46#issuecomment-8139513444) proposes `fill`, `not_fill` and explicitly printed `optional`. Silence leaves requiredness unspecified. A section is shorthand for the same action on every field. There is no inheritance. List exceptions separately and include all conditions on each affected field.
+
+For example, if a spouse section applies when married, require the employer only when married **and** the spouse works. Give an explicitly optional fax its own rule when married. When unmarried, one `not_fill` can cover the whole section. Printed facts and consistency checks still need scenario tests.
+
+### Earlier encoding for comparison
+
+The examples below preserve the original proposal for review.
+
 A rule keeps its current parts: **which questions** it is about (`fields`, `sections`), **what** it does to them
 (`effect`), and **where** the form says it (`evidenceIds`). Only the condition changes. Pilot-2 wrote the condition as
 three keys (`controller`, `op`, `option`). The new spec writes it as one key, `when`, which takes one of three kinds

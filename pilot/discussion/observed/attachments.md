@@ -94,35 +94,13 @@ the form asks whether the owner is a person or a company, and a pilot-2 rule can
 
 ## Solution
 
-Keep pilot-2's field shape (`label`, `section`, `role`, `regions`, `evidenceIds`) and add one field type,
-**`attachment`**: a document to send with the form.
+[PR #49](https://github.com/globalforms/toolkit/pull/49) proposes an `attachment` field for a document request. Its `options` list names acceptable document types. Its `regions` list is empty. The printed request is located through `evidenceIds`. A separate Yes/No declaration keeps its own choice field.
 
-- `accepts` lists the kinds of document that count. Any one of them is enough.
-- `regions` may be empty, because there is usually no box. The field is then found by its `evidenceIds`: the printed
-  line or lines that ask for it.
-- `cardinality: [min, max]` is optional, for "two photos". It is the key pilot-2 already uses on choice fields. Here it
-  counts documents, and `max` may be `null` (no upper limit).
+Named bounds count supplied documents. For two or more photos, use `{"min": 2}` even though there is only one acceptable type. Omit an unstated maximum. Rules decide when the request applies.
 
-When a document is needed only sometimes, it uses the same rules as any other field. The condition is written with
-`when`, as in the [rules document](rules.md): a check on an answer, a sentence the form never asks about (`printed`), or
-several conditions joined.
+**Track A** uses a separate diagnostic for examples 3 and 4. It matches requests by evidence and leaves ambiguous pairs uncredited. In example 4, cite each clause separately to distinguish the two requests. The shared sentence below illustrates the ambiguity.
 
-This is the smallest change that covers all five examples: one new type with one new key (`accepts`), plus two
-relaxations for that type only (empty `regions`, `null` as `max`). Example 2 shows that a document's Yes / No tick
-stays an ordinary choice field.
-
-How it is scored:
-
-- **Track A:** today a predicted field is matched to a reference field through their answer boxes. An attachment with
-  no box is matched through its evidence instead, with the overlap test used today for answer boxes: the overlap
-  covers at least half of the reference box and at least 20% of the predicted one. Type and `cardinality` are then
-  checked as for other fields.
-- **Track B:** the expected answer for an attachment lists the documents the person has that the form accepts, or says
-  the document is missing. The filler's answer counts if it names at least `min` of the listed documents and nothing
-  outside the list.
-
-Existing pilot-2 records stay valid without change: no existing type or key changes meaning, and only `attachment`
-fields may have empty `regions`.
+**Track B** attachment completion and the conditions in examples 1, 2 and 5 still depend on [#46](https://github.com/globalforms/toolkit/issues/46). The rule fragments below illustrate the original scenarios. Their syntax is provisional. The pilot-2 producer contract stays unchanged.
 
 The new field in general form (pilot-2 has no "before" for this; the document cannot be written at all):
 
@@ -132,7 +110,7 @@ The new field in general form (pilot-2 has no "before" for this; the document ca
     "type": "attachment",
     "label": "Copy of a voided check",
     "section": "checking",
-    "accepts": ["Voided check"],
+    "options": ["Voided check"],
     "regions": [],
     "evidenceIds": ["ev_voided_check"]
   }
@@ -155,7 +133,7 @@ The new field in general form (pilot-2 has no "before" for this; the document ca
     "voided_check": {
       "type": "attachment",
       "label": "Copy of a voided check",
-      "accepts": ["Voided check"],
+      "options": ["Voided check"],
       "regions": [],
       "evidenceIds": ["ev_voided_check"]
     }
@@ -183,7 +161,7 @@ The document has no box, so `regions` is empty and the field is found by the pri
     "bank_proof": {
       "type": "attachment",
       "label": "Copy of a cancelled cheque / bank statement / bank passbook",
-      "accepts": ["Cancelled cheque", "Bank statement", "Bank passbook"],
+      "options": ["Cancelled cheque", "Bank statement", "Bank passbook"],
       "regions": [],
       "evidenceIds": ["ev_bank_proof"]
     },
@@ -203,7 +181,7 @@ The document has no box, so `regions` is empty and the field is found by the pri
 }
 ```
 
-"Cheque / statement / passbook" means any one of them, so all three go in `accepts`; the Yes / No stays a pilot-2
+"Cheque / statement / passbook" means any one of them, so all three go in `options`; the Yes / No stays a pilot-2
 choice field next to the attachment.
 
 **3. One photo ID out of three, and two photos**
@@ -214,15 +192,15 @@ choice field next to the attachment.
     "photo_id": {
       "type": "attachment",
       "label": "Photo ID",
-      "accepts": ["Passport", "Photo driving licence", "Other photo document"],
+      "options": ["Passport", "Photo driving licence", "Other photo document"],
       "regions": [],
       "evidenceIds": ["ev_passport", "ev_licence", "ev_other"]
     },
     "photos": {
       "type": "attachment",
       "label": "Passport-size photos (50 by 40 mm)",
-      "accepts": ["Passport-size photo"],
-      "cardinality": [2, null],
+      "options": ["Passport-size photo"],
+      "cardinality": {"min": 2},
       "regions": [],
       "evidenceIds": ["ev_photos"]
     }
@@ -237,7 +215,7 @@ choice field next to the attachment.
 ```
 
 The "Or" rows are one document with three accepted kinds; the "And" row is a second document, and "two" sets
-`cardinality: [2, null]` (at least two).
+`cardinality: {"min": 2}` (at least two).
 
 **4. Which document depends on the account type**
 
@@ -254,14 +232,14 @@ The "Or" rows are one document with three accepted kinds; the "And" row is a sec
     "cancelled_cheque": {
       "type": "attachment",
       "label": "Cancelled cheque",
-      "accepts": ["Cancelled cheque"],
+      "options": ["Cancelled cheque"],
       "regions": [],
       "evidenceIds": ["ev_bank_doc"]
     },
     "deposit_slip": {
       "type": "attachment",
       "label": "Certified deposit slip",
-      "accepts": ["Certified deposit slip"],
+      "options": ["Certified deposit slip"],
       "regions": [],
       "evidenceIds": ["ev_bank_doc"]
     }
@@ -300,14 +278,14 @@ two attachment fields, each required by a rule on the account type, and both cit
     "company_search": {
       "type": "attachment",
       "label": "Company registry search or Certificate of Incumbency",
-      "accepts": ["Company registry search", "Certificate of Incumbency"],
+      "options": ["Company registry search", "Certificate of Incumbency"],
       "regions": [],
       "evidenceIds": ["ev_company_search"]
     },
     "signatory_id": {
       "type": "attachment",
       "label": "Copy of the ID of the company's authorised signer",
-      "accepts": ["ID of the authorised signatory"],
+      "options": ["ID of the authorised signatory"],
       "regions": [],
       "evidenceIds": ["ev_signatory_id"]
     }

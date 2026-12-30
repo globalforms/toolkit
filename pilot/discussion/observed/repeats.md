@@ -101,6 +101,12 @@ pages, with nothing saying they are one question. A ninth child on the extra she
 
 ## Solution
 
+Under [#44](https://github.com/globalforms/toolkit/issues/44), count distinct records independently of the number of printed rows. A third owner may be valid even when the page shows two rows. Use named bounds only when supported by instructions, and omit unstated limits. Choices count selected options and attachments count supplied documents. [PR #49](https://github.com/globalforms/toolkit/pull/49) covers those two cases. Matching repeated records across pages remains open.
+
+### Earlier layout proposal
+
+The examples below retain the original printed-row assumptions and null limits for comparison. They are provisional.
+
 Keep pilot-2 as it is, and add two small things:
 
 1. **Mark the block as repeating.** The section gets `"repeat": {"min", "max", "ordered"}`:
