@@ -6,6 +6,8 @@ import json
 
 from filelock import FileLock
 
+# Keep existing pilot scripts working after moving PDF writes to the shared cache.
+from ..cache import atomic_write as atomic_write
 from .documents import VERSION
 
 

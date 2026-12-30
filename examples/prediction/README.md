@@ -3,7 +3,22 @@
 From the repository root, run `uv sync --locked --extra predict` with Python 3.11+
 and activate the environment. Run these examples from `examples/prediction`.
 See the [prediction guide](../../docs/prediction.md) for model identifiers and credentials.
-Run the offline completion tests with `python -m unittest -v test_complete`.
+Run the offline tests for both tracks with `python -m unittest discover -v`.
+They use bundled fixtures and simulated responses.
+
+## Use the Python prediction API
+
+[The script](predict.py) calls `run` on the locker PDF. Inspect the
+[example aliases](models.toml) offline first. For the second command, start
+Ollama and set the served model ID in `models.toml`.
+
+```sh
+globalforms inspect local --config models.toml
+python predict.py local --config models.toml
+```
+
+The script prints metrics to stderr. Pass `--fresh` to skip prediction caching.
+Use the [CLI](../../docs/prediction.md#cli-artifacts-and-benchmarking) for persistent run folders.
 
 ## Candidate checks for Track A (pilot-2)
 

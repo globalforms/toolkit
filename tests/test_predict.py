@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import warnings
 from unittest.mock import Mock, patch
 
 if any(find_spec(name) is None for name in ("pydantic_ai", "httpx2", "filelock", "pypdfium2", "PIL")):
@@ -353,6 +354,39 @@ class PredictionTests(unittest.TestCase):
         self.assertEqual(3, len(folders))
         self.assertEqual(2, self.post.call_count)
         self.assertEqual(1, len(list((self.root / "output/cache").glob("*.json"))))
+
+    def test_sdk_warnings_do_not_corrupt_json_metrics(self):
+        self.google(self.corner_spec("box_2d"))
+        from globalforms.predict.transport import dispatch
+
+        def warn(*args):
+            warnings.warn("private warning text", UserWarning)
+            return dispatch(*args)
+
+        with patch("globalforms.predict.api.dispatch", side_effect=warn):
+            result = CliRunner().invoke(app, ["predict", str(PDF), "--model", "google:gemini-3.5-flash-lite",
+                                              "--config", str(self.config), "--metrics", "json"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        metrics = json.loads(result.stderr)
+        self.assertIn("UserWarning", metrics["warnings"])
+        self.assertNotIn("private warning text", result.stderr)
+        self.assertEqual(metrics, json.loads((Path(metrics["run_dir"]) / "metrics.json").read_bytes()))
+
+    def test_chat_reply_on_responses_endpoint_records_failure(self):
+        self.config.write_text('[providers.lab]\nbase_url="http://localhost:9000/v1"\nprotocol="responses"')
+        self.chat()
+        result = CliRunner().invoke(app, ["predict", str(PDF), "--model", "lab:test",
+                                          "--config", str(self.config), "--output-dir", str(self.root / "runs")])
+        self.assertIsInstance(result.exception, SystemExit)
+        self.assertEqual(result.exit_code, 1)
+        self.post.assert_called_once()
+        folder, = (self.root / "runs").iterdir()
+        self.assertFalse((folder / "prediction.json").exists())
+        metrics = json.loads((folder / "metrics.json").read_bytes())
+        self.assertEqual(metrics["status"], "failed")
+        log = (folder / "run.log").read_text()
+        self.assertIn(metrics["error"], log)
+        self.assertNotIn("locker_box", log + json.dumps(metrics))
 
     def test_failure_retains_run_log_and_metrics(self):
         self.chat("length")

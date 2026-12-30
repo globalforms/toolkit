@@ -1,4 +1,6 @@
+from contextlib import contextmanager, nullcontext
 import json
+import warnings
 from enum import Enum
 from time import perf_counter
 from pathlib import Path
@@ -12,11 +14,17 @@ app = typer.Typer(add_completion=False, pretty_exceptions_show_locals=False)
 
 
 def _prediction_api():
+    import sys
+
+    hint = ("Prediction requires Python 3.11+ and the predict extra. "
+            "Run 'uv sync --locked --extra predict' or install 'globalforms-metric-pilot[predict]'.")
+    if sys.version_info < (3, 11):
+        raise typer.BadParameter(hint)
     try:
         from .predict import run
         from .predict.providers import resolve
     except ImportError as exc:
-        raise typer.BadParameter("Prediction requires Python 3.11+ and the predict extra") from exc
+        raise typer.BadParameter(hint) from exc
     return run, resolve
 
 
@@ -69,6 +77,15 @@ def format_metrics(values):
     return "\n".join(f"{key:<13}{value}" for key, value in rows)
 
 
+@contextmanager
+def capture_warnings(metrics):
+    """Keep JSON streams parseable without persisting arbitrary SDK warning text."""
+    with warnings.catch_warnings(record=True) as caught:
+        yield
+    if caught:
+        metrics["warnings"] = sorted({item.category.__name__ for item in caught})
+
+
 def save_run(folder, values, spec=None):
     if spec is None:
         summary = f"Prediction failed ({values['error']}) after {values['total_seconds']:.2f} s"
@@ -99,13 +116,16 @@ def predict(pdf: str, model: str = typer.Option(..., "--model"), config: Optiona
     values = {"model": model, "strategy": strategy, "run_dir": str(folder)}
 
     try:
-        result = run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
-                     refresh_pdf=refresh_pdf, cache=not no_cache, _metrics=values)
-    except (ValueError, KeyError, OSError, NotImplementedError) as exc:
+        with capture_warnings(values) if metrics == MetricsMode.json else nullcontext():
+            result = run(pdf, model=model, config=config, strategy=strategy, cache_dir=cache_dir,
+                         refresh_pdf=refresh_pdf, cache=not no_cache, _metrics=values)
+    except Exception as exc:
         # Keep raw inputs, provider responses and signed URLs out of durable error logs.
         values.update(status="failed", error=type(exc).__name__, total_seconds=perf_counter() - start)
         save_run(folder, values)
-        typer.echo(f"{exc}\nRun folder   {folder}", err=True)
+        known = isinstance(exc, (ValueError, KeyError, OSError, NotImplementedError))
+        message = str(exc) if known else f"Prediction failed ({type(exc).__name__})"
+        typer.echo(f"{message}\nRun folder   {folder}", err=True)
         raise typer.Exit(1) from exc
     values["status"] = "completed"
     summary = save_run(folder, values, result.spec)

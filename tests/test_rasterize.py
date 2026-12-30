@@ -46,26 +46,11 @@ def png_size(png):
     return struct.unpack(">II", png[16:24])
 
 
-class GeometryTests(unittest.TestCase):
-    def test_transforms_round_trip_to_float_precision_and_normalize(self):
-        page = RenderedPage(1, b"", (440.0, 300.0), (1200, 819))
-        box = [12.5, 37.25, 100.0, 24.5]
-        for got, want in zip(page.to_pdf_points(page.to_image_points(box)), box):
-            self.assertAlmostEqual(got, want, delta=1e-9)
-        normalized = [v / s * 1000 for v, s in zip(box, (440.0, 300.0, 440.0, 300.0))]
-        for got, want in zip(page.normalized_to_points(normalized), box):
-            self.assertAlmostEqual(got, want, delta=1e-9)
-
-    def test_default_max_edge_matches_fixtures_convention(self):
-        self.assertEqual(DEFAULT_MAX_EDGE_PX, 1200)
+requires_raster = unittest.skipUnless(find_spec("pypdfium2") and find_spec("PIL"), "Install the raster extra")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-@unittest.skipUnless(find_spec("pypdfium2") and find_spec("PIL"), "Install the raster extra")
 class RasterizeTests(unittest.TestCase):
+    @requires_raster
     def test_cropbox_frame_maps_drawn_rect_to_expected_points(self):
         (page,) = render_pdf(synthetic_pdf())
         self.assertEqual(page.size_pts, (200.0, 150.0))  # CropBox, not the 400x300 MediaBox
@@ -84,28 +69,42 @@ class RasterizeTests(unittest.TestCase):
         for got, want in zip(mapped, [19.0, 59.0, 102.0, 62.0]):
             self.assertAlmostEqual(got, want, delta=0.5)
 
+    def test_transforms_round_trip_to_float_precision_and_normalize(self):
+        page = RenderedPage(1, b"", (440.0, 300.0), (1200, 819))
+        box = [12.5, 37.25, 100.0, 24.5]
+        for got, want in zip(page.to_pdf_points(page.to_image_points(box)), box):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+        normalized = [v / s * 1000 for v, s in zip(box, (440.0, 300.0, 440.0, 300.0))]
+        for got, want in zip(page.normalized_to_points(normalized), box):
+            self.assertAlmostEqual(got, want, delta=1e-9)
+
+    @requires_raster
     def test_pdf_metadata_matches_the_raster_frame(self):
         self.assertEqual(pdf_page_sizes(synthetic_pdf()), [(200.0, 150.0)])
         self.assertEqual(pdf_page_sizes(two_page_pdf()), [p.size_pts for p in render_pdf(two_page_pdf())])
         with self.assertRaisesRegex(ValueError, "unrotated page 1"):
             pdf_page_sizes(synthetic_pdf(rotate=90))
 
+    @requires_raster
     def test_rotation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unrotated page 1 .* /Rotate 90"):
             render_pdf(synthetic_pdf(rotate=90))
 
+    @requires_raster
     def test_page_selection_and_bounds(self):
         self.assertEqual([p.page for p in render_pdf(two_page_pdf())], [1, 2])
         self.assertEqual([p.page for p in render_pdf(two_page_pdf(), pages=[2])], [2])
         with self.assertRaisesRegex(ValueError, "outside 1..2"):
             render_pdf(two_page_pdf(), pages=[3])
 
+    @requires_raster
     def test_max_edge_caps_longest_side(self):
         (page,) = render_pdf(synthetic_pdf(), max_edge_px=600)
         self.assertEqual(page.image_size, (600, 450))
         with self.assertRaisesRegex(ValueError, "positive"):
             render_pdf(synthetic_pdf(), max_edge_px=0)
 
+    @requires_raster
     def test_dpi_renders_exact_resolution_and_overrides_max_edge(self):
         (page,) = render_pdf(synthetic_pdf(), dpi=144)  # 200x150 pt crop -> 400x300 px
         self.assertEqual(page.image_size, (400, 300))
@@ -115,6 +114,7 @@ class RasterizeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "positive"):
             render_pdf(synthetic_pdf(), dpi=0)
 
+    @requires_raster
     def test_bytes_and_path_agree_and_locker_fixture_renders(self):
         path = FIXTURE / "locker.pdf"
         from_bytes = render_pdf(path.read_bytes())
@@ -124,3 +124,10 @@ class RasterizeTests(unittest.TestCase):
             self.assertEqual(png_size(page.png), page.image_size)
             self.assertGreater(min(page.size_pts), 0)
             self.assertTrue(page.data_url().startswith("data:image/png;base64,"))
+
+    def test_default_max_edge_matches_fixtures_convention(self):
+        self.assertEqual(DEFAULT_MAX_EDGE_PX, 1200)
+
+
+if __name__ == "__main__":
+    unittest.main()
