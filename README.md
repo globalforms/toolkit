@@ -2,7 +2,9 @@
 
 This repository contains the GlobalForms competition pilot for Track A (form specification recovery) and Track B (scenario-based form completion).
 
-See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support, open proposals and remaining decisions.
+See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support and open proposals.
+
+**Rules status (30 December 2026)** — [#46](https://github.com/globalforms/toolkit/issues/46) is under discussion. The proposed rules still need Track B scenario tests. The pilot-2 schema and scoring are unchanged.
 
 ## Quickstart
 
