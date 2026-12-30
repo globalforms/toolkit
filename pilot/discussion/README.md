@@ -4,6 +4,8 @@ Start with the [Aetna worked review](aetna-proposal-review.md), then read the pr
 
 Use the [FormSpec change process](../../CONTRIBUTE.MD#proposing-a-formspec-change) to turn observations into reviewed proposals.
 
+See the [advanced FormSpec attribute ledger](formspec-ledger.md) for current scoring support, open proposals and remaining decisions.
+
 ## FormSpec and scoring decisions
 
 | Read | Decision for review |
