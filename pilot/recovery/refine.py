@@ -1,4 +1,4 @@
-"""Experimental, geometry-only alignment of Gemini regions to PDF controls."""
+"""Experimental, geometry-only alignment of predicted regions to PDF controls."""
 
 import itertools
 from copy import deepcopy
@@ -152,7 +152,7 @@ def refine_page(spec, page):
     return result, changes
 
 
-def main():
+def main(argv=None):
     import argparse
     import hashlib
     import json
@@ -164,18 +164,24 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("dest", type=Path)
-    parser.add_argument("index", type=int)
+    parser.add_argument("index", type=int, nargs="?", help="Manifest position for archived batches only")
     parser.add_argument("page", type=int)
-    args = parser.parse_args()
-    rows = (args.source / "documents.jsonl").read_text().splitlines()
-    if not 1 <= args.index <= len(rows):
-        parser.error("Use a one-based document index")
-    row = json.loads(rows[args.index - 1])
-    key = row["document_id"]
-    data = (args.source / row["pdf"]).read_bytes()
+    args = parser.parse_args(argv)
+    if args.index is None:
+        data = args.source.read_bytes()
+        key = json.loads((args.run / "metrics.json").read_bytes())["pdf_sha256"]
+        prediction = args.run / "prediction.json"
+    else:
+        rows = (args.source / "documents.jsonl").read_text().splitlines()
+        if not 1 <= args.index <= len(rows):
+            parser.error("Use a one-based document index")
+        row = json.loads(rows[args.index - 1])
+        key = row["document_id"]
+        data = (args.source / row["pdf"]).read_bytes()
+        prediction = args.run / "candidates" / f"{key}.json"
     if hashlib.sha256(data).hexdigest() != key:
         raise ValueError("Source mismatch")
-    spec = json.loads((args.run / "candidates" / f"{key}.json").read_bytes())
+    spec = json.loads(prediction.read_bytes())
     PredictFormSpec.model_validate(spec)
     with pdf.open(stream=data, filetype="pdf") as doc:
         if not 1 <= args.page <= len(doc):

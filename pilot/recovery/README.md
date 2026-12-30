@@ -11,8 +11,8 @@ uv pip install --python "$PY" -r pilot/recovery/requirements.txt
 DEST=output/recovery
 PYTHONPATH=src "$PY" pilot/recovery/predict.py "$SOURCE" "$DEST"
 PYTHONPATH=src "$PY" pilot/recovery/audit.py "$SOURCE" "$DEST"
-uv run --locked python pilot/recovery/probes.py
-uv run --locked python -m unittest discover -s pilot/recovery
+PYTHONPATH=src "$PY" pilot/recovery/probes.py
+PYTHONPATH=src "$PY" -m unittest discover -s pilot/recovery
 ```
 
 Each candidates file is a PredictFormSpec keyed by source SHA-256 in the filename. The matching audit file stores private page text, label source, widget presence and field counts. The audit checks source hashes, shortlist membership, page joins, JSON validity and anchor bounds. Compare its output with [summary.json](summary.json). Run with assertions enabled.
@@ -21,40 +21,28 @@ The predictor renders the PDFs at 144 dpi, independent of the supplied 300 dpi P
 
 Every mark becomes a singleton choice. Entry types use a small date vocabulary and three mask patterns. The baseline leaves roles, sections, choice rules and most validations unresolved. Empty collections are abstentions. Native text can be garbled and OCR has limited script coverage. Never use these candidates as references.
 
-## Hosted comparison with Gemini
+## Use an existing prediction
 
-Only run this on a snapshot authorized for Google processing. Each cache miss sends
-the entire PDF to Google and may incur charges. Export GOOGLE_API_KEY and set
-SOURCE as above. Keep the destination private and separate from the offline run.
-
-```sh
-uv run --locked --extra predict python pilot/recovery/gemini.py "$SOURCE" output/hydrogen
-```
-
-The script verifies all 200 PDFs before inference, then runs up to eight one-shot
-requests concurrently with google:gemini-4-hydrogen. Candidates and metrics use
-the document SHA-256 as filename. There is no offline OCR audit. A failed sample
-prints its one-based manifest position and causes a nonzero exit after the batch.
-Repeat the command with the same destination to reuse cached successes.
-
-The toolkit rejects PDF display rotations. For rotated inputs the script clears
-the rotation metadata in memory, retaining the unrotated CropBox coordinate
-system. Metrics record the original rotations and the source and request hashes.
-Existing candidates are revalidated on resume. Use a fresh destination for a
-new experiment.
-
-For documents that still fail, an optional second pass trades coverage for
-shorter responses. Run it only after the standard batch finishes.
+For new predictions, follow the [toolkit prediction guide](../../docs/prediction.md).
+The standard CLI saves `prediction.json` and `metrics.json` together in a run
+folder. Use the same PDF and set RUN to that folder. The refinement script
+checks the PDF hash before changing any boxes. PAGE is one-based.
 
 ```sh
-uv run --locked --extra predict python pilot/recovery/gemini.py "$SOURCE" output/hydrogen --compact-retry
+PYTHONPATH=src "$PY" pilot/recovery/refine.py "$PDF" "$RUN" output/refined "$PAGE"
 ```
 
-This sends only missing predictions to the same Gemini model with additional
-instructions to focus on answer areas and leave rules, validations, sections
-and evidence empty. It uses the same PDF preparation, schema, coordinate
-conversion and validation. Report these results separately using the
-`compact-retry` strategy in metrics. Neither pass repairs invalid model output.
+This step runs offline. Generating a new prediction with a hosted provider
+sends the document to that provider and may incur charges.
+
+## Historical Gemini comparison
+
+The following counts and visual checks use an archived, restricted batch.
+The [original batch script](https://github.com/globalforms/toolkit/blob/2ca271ba504c27163be86c780af588a4c04a4989/pilot/recovery/gemini.py)
+cleared PDF display rotations and used a reduced prompt for the final 15
+documents. Standard one-shot predictions will not reproduce those retries.
+The archive under `output/hydrogen` contains `candidates/<sha256>.json` and
+`metrics/<sha256>.json` keyed by the original PDF hash.
 
 ## Comparing the 200 predictions
 
@@ -76,12 +64,10 @@ replay. See #36, #37 and #38 for proposed scoring checks.
 ### Private visual check
 
 Using the offline environment above with Pillow installed, select a one-based
-manifest position for an unrotated document. SOURCE must include the original
-offline candidates under recovery/candidates. Run from the repository root.
+manifest position for an unrotated document. Set DEST to the offline run folder. Run from the repository root.
 
 ```sh
-uv pip install --python "$PY" pillow==13.0.0
-"$PY" pilot/recovery/compare.py "$SOURCE" output/hydrogen "$INDEX"
+"$PY" pilot/recovery/compare.py "$SOURCE" output/hydrogen "$INDEX" "$DEST"
 ```
 
 The PNGs under output/hydrogen/overlays show Gemini on the left in blue and
@@ -141,7 +127,7 @@ lands inside the intended control alongside the overlap score (see #36 and
 #37). The review covers placement only. It does not certify labels, ownership,
 rules or field completeness.
 
-### Optional geometry experiment
+### Refine an archived prediction
 
 Use the recovery environment with the pinned requirements, an original PDF
 snapshot and saved Gemini candidates. INDEX and PAGE are one-based. Run from
@@ -158,3 +144,8 @@ candidate. Only unrotated pages are supported. The pass matches embedded
 controls in row order and falls back to clearly enclosed blank cells for text
 or date entries. It cannot infer missing fields. Check repeated rows and
 adjacent short text controls visually before using the output.
+
+On four selected failure pages, median absolute vertical center error fell
+from 5.1 mm to under 0.1 mm for 26 targets. All four pages had native controls.
+The same examples informed tuning and visual measurement. Test on held-out
+forms with and without widgets before drawing conclusions about accuracy.

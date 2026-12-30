@@ -8,7 +8,7 @@ import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
 
-def compare(source, run, index):
+def compare(source, run, index, offline):
     rows = (source / "documents.jsonl").read_text().splitlines()
     if not 1 <= index <= len(rows):
         raise ValueError("Invalid manifest index")
@@ -18,7 +18,7 @@ def compare(source, run, index):
     target.mkdir(exist_ok=True)
     models = [
         ("Gemini 4 Hydrogen", run, "#0061df"),
-        ("Offline baseline", source / "recovery", "#c43800"),
+        ("Offline baseline", offline, "#c43800"),
     ]
     with pymupdf.open(source / row["pdf"]) as doc:
         for n, page in enumerate(doc, 1):
@@ -54,4 +54,4 @@ def compare(source, run, index):
 
 
 if __name__ == "__main__":
-    compare(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]))
+    compare(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))

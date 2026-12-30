@@ -58,3 +58,28 @@ class RefinementTests(unittest.TestCase):
             self.assertAlmostEqual(result["regions"]["a"]["bbox"][1], 30, delta=1)
             self.assertEqual(spec["regions"]["a"]["bbox"][1], 37)
             self.assertEqual(result["fields"], spec["fields"])
+
+    def test_prediction_run_requires_matching_pdf(self):
+        import hashlib
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from probes import example
+        from refine import main
+
+        with TemporaryDirectory() as folder:
+            run = Path(folder)
+            source = run / "form.pdf"
+            with pdf.open() as doc:
+                doc.new_page()
+                doc.save(source)
+            key = hashlib.sha256(source.read_bytes()).hexdigest()
+            (run / "metrics.json").write_text(json.dumps({"pdf_sha256": key}))
+            (run / "prediction.json").write_text(example("text").model_dump_json())
+            args = [str(source), folder, str(run / "out"), "1"]
+            main(args)
+            self.assertTrue((run / "out" / f"{key}-page-1.json").exists())
+            source.write_bytes(b"wrong document")
+            with self.assertRaisesRegex(ValueError, "Source mismatch"):
+                main(args)
