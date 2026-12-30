@@ -52,7 +52,7 @@ Run commands from the repository root unless a workflow says otherwise. The shar
 | Validate a saved pilot-2 FormSpec | [Shared model](src/globalforms/spec.py), [contract CLI](examples/prediction/contract.py) | `uv run --locked python examples/prediction/contract.py validate < prediction.json` |
 | Predict a FormSpec and score Track A | [Prediction guide](docs/prediction.md), [Track A scorer](src/globalforms/metrics/track_a.py) | [Prediction command](#predict-with-a-hosted-or-local-model) or [offline practice score](#score-bundled-submissions-offline). |
 | Complete a scenario and score Track B | [Completion CLI](examples/prediction/complete.py), [Track B scorer](src/globalforms/metrics/track_b.py) | [Completion command](#complete-a-scenario) or [offline practice score](#score-bundled-submissions-offline). |
-| Annotate and review a form | [Annotation editor source in draft PR #22](https://github.com/globalforms/toolkit/pull/22/files) | [Build and launch the draft editor](#run-the-draft-annotation-editor). |
+| Annotate and review a form | [Incident annotation editor](apps/annotation/README.md) | [Build and launch the editor](#run-the-annotation-editor). |
 | Review proposed translations | [Translation harness design](apps/annotation/translation/README.md) | Planned. |
 | Prepare and evaluate a competition submission | [Participant starter guide](starter/README.md), [validation CLI](examples/prediction/contract.py), [Track A](examples/prediction/score.py) and [Track B](examples/prediction/score_completion.py) scoring CLIs | [Offline practice evaluation](#score-bundled-submissions-offline) is available. Competition packaging is planned. |
 | Run and reproduce an experiment | [Experiment guide](experiments/README.md) | Run the relevant prediction, completion, or scoring command and record the run as described in the guide. Run records are kept manually. |
@@ -103,9 +103,9 @@ uv run --locked --extra predict python examples/prediction/complete.py \
 
 For oracle mode, replace `output/prediction.json` with `"$f/reference.json"`.
 
-### Run the draft annotation editor
+### Run the annotation editor
 
-The editor is available on [draft PR #22](https://github.com/globalforms/toolkit/pull/22). From a checkout of that PR with Node.js 22.12+ and uv, run:
+The local editor lets you move and resize answer boxes while viewing source evidence on the synthetic incident page. From the repository root with Node.js 22.12+ and uv, run the following commands.
 
 ```sh
 npm --prefix apps/annotation ci
@@ -113,7 +113,7 @@ npm --prefix apps/annotation run build
 uv run --locked python apps/annotation/serve.py
 ```
 
-Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot notebook for annotation review.
+Open [the incident editor](http://127.0.0.1:8765). Export the edited FormSpec and reopen it to check placement. See the [round-trip test](apps/annotation/README.md#browser-regression) for the automated check.
 
 ## Explore the pilot
 
