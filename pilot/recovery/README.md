@@ -129,6 +129,8 @@ rules or field completeness.
 
 ### Refine an archived prediction
 
+Use the [annotation guidance](../discussion/annotation-and-prompt-guidance.md#what-should-overlap-measure) to review ambiguous boundaries, printed text collisions and wrong-row matches. The experiment leaves published scoring unchanged.
+
 Use the recovery environment with the pinned requirements, an original PDF
 snapshot and saved Gemini candidates. INDEX and PAGE are one-based. Run from
 the repository root with a private destination.

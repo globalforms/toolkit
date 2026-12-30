@@ -2,6 +2,8 @@
 
 Proposed conventions for annotators, reviewers, and model prompts in the [five-form audit](https://github.com/globalforms/toolkit/issues/6). The FormSpec snippets are illustrative. The [FormSpec schema](../../src/globalforms/spec.py) defines the wire format.
 
+For a practical check, compare the [recovery audit](recovery-audit.md) with the [geometry experiment](../recovery/README.md#refine-an-archived-prediction). Inspect field ownership and row placement before interpreting an overlap score. The four selected pages informed tuning. They cannot establish a scoring threshold.
+
 ## Annotate the prompt and answer area
 
 - Transcribe the full local field prompt in `label`, preserving wording, punctuation, and language in reading order. Preserve a printed line break as a newline in the string. Put section titles and shared role headings on the section when they are printed separately from the field prompt.
