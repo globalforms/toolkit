@@ -1,6 +1,6 @@
 # Advanced FormSpec attributes
 
-Reviewed 30 December 2026 against [main at 29eb2a4](https://github.com/globalforms/toolkit/tree/29eb2a4). The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
+Reviewed 30 December 2026 against [main at e84b280](https://github.com/globalforms/toolkit/tree/e84b280). The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
 
 **Review priority** — Review choice bounds and attachment requests together in [PR #49], which includes [PR #48]. Rules for multi-select controllers, conditional document requests and Track B attachment completion remain open under [#46]. Repeated records remain separate under [#44].
 
@@ -40,16 +40,22 @@ The [28 December clarification](https://github.com/globalforms/toolkit/issues/46
 | Labels and text variants | Track A compares normalized labels. Track B compares normalized text with no list of accepted variants. | **Discussion** [Labels](labels-5-pages.md) and [text renderings](text-renderings-5-pages.md). Define acceptable differences separately for each track. |
 | Narratives | Free text uses the same comparison as short text. | **Discussion** [Narratives](narratives-5-pages.md). Decide how to credit equivalent facts in different wording. |
 
+## Merged tools and evidence
+
+- [PR #45] added optional [DocLang generation and translation](../../docs/doclang.md). Translation preserves the original page images and coordinates. These tools do not change the FormSpec producer contract or scoring.
+- [PR #43] added the [recovery audit](recovery-audit.md), [annotation guidance](annotation-and-prompt-guidance.md) and [geometry experiment](../recovery/README.md#refine-an-archived-prediction). Review field association separately from overlap. Refinement was tuned on four selected pages and remains experimental. Published scoring thresholds are unchanged.
+
 ## Related reviews
 
 - [PR #22] provides an incident geometry editor and FormSpec round-trip test. Semantic editing remains separate.
 - [PR #34] combines the illustrated observations and rendering proposal. Its rule and repeat examples retain earlier encodings for comparison.
-- [PR #43] combines the recovery audit, geometry experiment and annotation guidance from #31. Check association separately from overlap. Published scoring remains unchanged.
 - [PR #35] remains a separate calendar proposal. Reconcile its Track B changes with [PR #49] before merging both.
 
 ## Updating the ledger
 
-When a PR merges, check the [schema](../../src/globalforms/spec.py), [Track A](../../src/globalforms/metrics/track_a.py), [Track B](../../src/globalforms/metrics/track_b.py) and [tests](../../tests/). Update the review date and commit, move verified behavior into the current column and retain any outstanding examples or decisions. [PR #34] collects worked examples for review. The end-to-end audit is tracked in [#6].
+[Update this ledger in the same PR](../../CONTRIBUTE.MD#required-formspec-ledger-update) whenever a capability, interpretation or tracked decision changes. Check the [schema](../../src/globalforms/spec.py), [Track A](../../src/globalforms/metrics/track_a.py), [Track B](../../src/globalforms/metrics/track_b.py) and [tests](../../tests/) as applicable. Record the review date and base commit. Describe implemented behavior separately from open decisions.
+
+[PR #34] collects worked examples for review. The end-to-end audit is tracked in [#6].
 
 [#6]: https://github.com/globalforms/toolkit/issues/6
 [#7]: https://github.com/globalforms/toolkit/issues/7
@@ -63,6 +69,7 @@ When a PR merges, check the [schema](../../src/globalforms/spec.py), [Track A](.
 [PR #34]: https://github.com/globalforms/toolkit/pull/34
 [PR #35]: https://github.com/globalforms/toolkit/pull/35
 [PR #22]: https://github.com/globalforms/toolkit/pull/22
+[PR #45]: https://github.com/globalforms/toolkit/pull/45
 [PR #43]: https://github.com/globalforms/toolkit/pull/43
 [PR #48]: https://github.com/globalforms/toolkit/pull/48
 [PR #49]: https://github.com/globalforms/toolkit/pull/49
