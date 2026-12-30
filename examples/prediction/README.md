@@ -1,13 +1,28 @@
-# Track A and Track B starters with Vercel AI Gateway
+# Track A and Track B prediction examples
 
-From the repository root, run `uv sync --locked --extra gateway`. Run the following
-commands from this directory with that Python environment activated. See
-`python gateway.py --help` and `python contract.py --help` for the CLI commands. Run the offline Gateway tests with
-`python -m unittest -v test_gateway`.
+From the repository root, run `uv sync --locked --extra predict` with Python 3.11+
+and activate the environment. Run these examples from `examples/prediction`.
+See the [prediction guide](../../docs/prediction.md) for model identifiers and credentials.
+Run the offline tests for both tracks with `python -m unittest discover -v`.
+They use bundled fixtures and simulated responses.
+
+## Use the Python prediction API
+
+[The script](predict.py) calls `run` on the locker PDF. Inspect the
+[example aliases](models.toml) offline first. For the second command, start
+Ollama and set the served model ID in `models.toml`.
+
+```sh
+globalforms inspect local --config models.toml
+python predict.py local --config models.toml
+```
+
+The script prints metrics to stderr. Pass `--fresh` to skip prediction caching.
+Use the [CLI](../../docs/prediction.md#cli-artifacts-and-benchmarking) for persistent run folders.
 
 ## Candidate checks for Track A (pilot-2)
 
-These checks use public guidance and a practice form. They work without Gateway credentials.
+These checks use public guidance and a practice form. They work without API credentials.
 
 1. Export the versioned schema and public prediction instructions with `python contract.py export`.
    The export includes `schemaVersion` and `promptSha256`. Record both with your run.
@@ -26,42 +41,36 @@ reference and evaluator alignment. The validation command works without a refere
 
 ## Generate a Track A submission
 
-Set `AI_GATEWAY_API_KEY` (or `VERCEL_OIDC_TOKEN`) and a qualified `MODEL_ID` for a
-Gateway model that supports PDF file inputs and the emitted JSON Schema, including
-dynamic keys. The starter uses the OpenAI Responses API via AI Gateway. A cache miss
-can incur provider charges.
+Set `MODEL_ID` to a configured model, for example `google:gemini-4-neon` with
+`GOOGLE_API_KEY` exported. Hosted requests may incur charges.
 
 ```sh
 out=../../output/track-a
 mkdir -p "$out"
-python gateway.py predict "$MODEL_ID" ../../fixtures/locker/locker.pdf "$out/cache" > "$out/locker.json"
+globalforms predict ../../fixtures/locker/locker.pdf --model "$MODEL_ID" --cache-dir "$out/cache" > "$out/locker.json"
 python contract.py validate < "$out/locker.json"
 python score.py "$out/locker.json" ../../fixtures/locker/review.json
 ```
-
-The cache key includes the endpoint, model, input, schema and prompt. Use a private
-cache directory. Cached output is revalidated and replay works without credentials.
-Identical requests sharing a cache directory are serialized across processes. The client disables automatic retries. A failed or interrupted dispatch leaves a request-specific `.attempt` marker. Inspect the error and confirm whether another request is appropriate before deleting that marker and retrying. A successful cached result can be replayed even if the process stopped before removing its marker.
-
-The Gateway starter uses the shared `pilot-2` FormSpec and PDF-point boxes. The separate native Gemini prototype normalizes its provider's boxes before producing FormSpec and has a provider-specific cache. Both use a per-request lock and an explicit dispatch marker; their cache records are transport-specific.
 
 ## Track B — complete a scenario
 
 Give the participant the scenario text and a FormSpec. In **oracle mode**, supply the reference spec. In **recovered mode**, supply the participant's Track A spec and use its field IDs throughout generation. The expected answers are an evaluator input.
 
-With a Gateway model, try the locker fixture from this directory. The cache includes the spec and scenario in its key. A cache miss can incur a provider charge.
+With the same MODEL_ID, try the locker fixture from this directory. The cache includes the spec and scenario in its key. A cache miss can incur a provider charge.
 
 ```sh
 f=../../fixtures/locker
 out=../../output/track-b
 mkdir -p "$out"
-python gateway.py complete "$MODEL_ID" "$f/reference.json" "$f/scenarios/collection.txt" "$out/cache" > "$out/oracle.json"
+python complete.py "$MODEL_ID" "$f/reference.json" "$f/scenarios/collection.txt" "$out/cache" > "$out/oracle.json"
 python score_completion.py "$out/oracle.json" "$f/expected/collection.json" "$f/reference.json"
 
 recovered="$f/predictions/receipt.json"  # or the JSON from your Track A run
-python gateway.py complete "$MODEL_ID" "$recovered" "$f/scenarios/collection.txt" "$out/cache" > "$out/recovered.json"
+python complete.py "$MODEL_ID" "$recovered" "$f/scenarios/collection.txt" "$out/cache" > "$out/recovered.json"
 python score_completion.py "$out/recovered.json" "$f/expected/collection.json" "$f/reference.json" --recovered "$recovered"
 ```
+
+A failed or interrupted Track B dispatch leaves a request-specific `.attempt` marker. Check the provider logs before deleting that marker and retrying. Keep caches private.
 
 Track B contract validation checks field IDs, entry shape, nonblank strings, and finite numbers. The scorer evaluates the submission against scenario expectations. It aligns recovered IDs by their answer regions before comparing values or statuses with the scenario key. To try that alignment offline, substitute `"$f/submissions/collection.json"` for `"$out/recovered.json"` in the last command, using the supplied receipt prediction. Its `slot` matches reference field `locker`, and the saved submission scores 2/2.
 

@@ -1,4 +1,4 @@
-# GlobalForms metric pilot
+# GlobalForms Toolkit
 
 This repository contains the GlobalForms competition pilot for Track A (form specification recovery) and Track B (scenario-based form completion).
 
@@ -40,12 +40,87 @@ Penalized omission: (4, 5)
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to choose a workflow and run the broader checks.
 
+## Workflows
+
+Run commands from the repository root unless a workflow says otherwise. The shared Python package is in [`src/globalforms/`](src/globalforms/).
+
+| Action | Main code or guide | Run |
+| --- | --- | --- |
+| Run the pilot offline | [Incident regression](tests/test_incident.py), [fixture loader](src/globalforms/fixtures.py), [scorers](src/globalforms/metrics/) | `uv run --locked python -m unittest discover -s tests -p test_incident.py -v` |
+| Explore the fixture walkthrough | [Pilot notebook](pilot/notebooks/GlobalForms-metric-pilot.ipynb), [notebook review helpers](src/globalforms/notebook_review.py) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-metric-pilot.ipynb` |
+| Learn the competition tasks | [Teaching notebook](pilot/notebooks/GlobalForms-teaching.ipynb) | `uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-teaching.ipynb` |
+| Validate a saved pilot-2 FormSpec | [Shared model](src/globalforms/spec.py), [contract CLI](examples/prediction/contract.py) | `uv run --locked python examples/prediction/contract.py validate < prediction.json` |
+| Predict a FormSpec and score Track A | [Prediction guide](docs/prediction.md), [Track A scorer](src/globalforms/metrics/track_a.py) | [Prediction command](#predict-with-a-hosted-or-local-model) or [offline practice score](#score-bundled-submissions-offline). |
+| Complete a scenario and score Track B | [Completion CLI](examples/prediction/complete.py), [Track B scorer](src/globalforms/metrics/track_b.py) | [Completion command](#complete-a-scenario) or [offline practice score](#score-bundled-submissions-offline). |
+| Annotate and review a form | [Annotation editor source in draft PR #22](https://github.com/globalforms/toolkit/pull/22/files) | [Build and launch the draft editor](#run-the-draft-annotation-editor). |
+| Review proposed translations | [Translation harness design](apps/annotation/translation/README.md) | Planned. |
+| Prepare and evaluate a competition submission | [Participant starter guide](starter/README.md), [validation CLI](examples/prediction/contract.py), [Track A](examples/prediction/score.py) and [Track B](examples/prediction/score_completion.py) scoring CLIs | [Offline practice evaluation](#score-bundled-submissions-offline) is available. Competition packaging is planned. |
+| Run and reproduce an experiment | [Experiment guide](experiments/README.md) | Run the relevant prediction, completion, or scoring command and record the run as described in the guide. Run records are kept manually. |
+| Propose a FormSpec or scoring change | [Change process](CONTRIBUTE.MD#proposing-a-formspec-change), [discussion briefs](pilot/discussion/README.md) | Follow the review process and run `uv run --locked python -m unittest discover -s tests -v` for the pilot regressions. |
+
+### Score bundled submissions offline
+
+```sh
+f=fixtures/locker
+uv run --locked python examples/prediction/score.py \
+  "$f/predictions/flash-lite.json" "$f/review.json"
+uv run --locked python examples/prediction/score_completion.py \
+  "$f/submissions/collection.json" "$f/expected/collection.json" \
+  "$f/reference.json" --recovered "$f/predictions/receipt.json"
+```
+
+The saved Track A prediction scores 100% geometry and joint-field F1. The recovered-spec Track B submission scores 2/2.
+
+### Predict with a hosted or local model
+
+With Python 3.11+, inspect the [sample configuration](examples/prediction/models.toml)
+offline. The second command needs a running Ollama server with the configured vision model.
+
+```sh
+uv run --locked --extra predict globalforms inspect local --config examples/prediction/models.toml
+uv run --locked --extra predict globalforms predict fixtures/locker/locker.pdf \
+  --model local --config examples/prediction/models.toml
+```
+
+The CLI saves results under `output/runs/`. See the [Python example](examples/prediction/predict.py)
+and [prediction guide](docs/prediction.md) for hosted providers, credentials,
+cache controls, offline tests and benchmarking. Hosted requests send the document
+to the service and may incur charges.
+
+### Complete a scenario
+
+Use the same model identifiers for both tracks. See the [starter guide](examples/prediction/README.md) for validation, scoring and cache behavior.
+
+```sh
+f=fixtures/locker
+mkdir -p output
+uv run --locked --extra predict globalforms predict "$f/locker.pdf" \
+  --model google:gemini-4-neon > output/prediction.json
+uv run --locked --extra predict python examples/prediction/complete.py \
+  google:gemini-4-neon output/prediction.json "$f/scenarios/collection.txt" \
+  output/cache > output/completion.json
+```
+
+For oracle mode, replace `output/prediction.json` with `"$f/reference.json"`.
+
+### Run the draft annotation editor
+
+The editor is available on [draft PR #22](https://github.com/globalforms/toolkit/pull/22). From a checkout of that PR with Node.js 22.12+ and uv, run:
+
+```sh
+npm --prefix apps/annotation ci
+npm --prefix apps/annotation run build
+uv run --locked python apps/annotation/serve.py
+```
+
+Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot notebook for annotation review.
+
 ## Explore the pilot
 
 [Open the guiding notebook](pilot/notebooks/GlobalForms-metric-pilot.ipynb) to compare Track A form recovery and Track B scenario completion. Its saved outputs cover all bundled fixtures. Each track shows the figures, scores and error matrix for each fixture that supplies cases.
 
-**Build a Track A submission.** The [provider starter](examples/vercel-gateway/README.md) takes a blank PDF, returns a validated PredictFormSpec and scores it against a fixture. It uses the [shared prediction instructions](src/globalforms/predict_form_spec.pilot-2.md).
-**Complete a Track B scenario.** The [Track B starter](examples/vercel-gateway/README.md#track-b--complete-a-scenario) accepts a reference or recovered spec and includes a scored pair of reviewer omissions.
+- **Build a Track A submission.** The [provider starter](examples/prediction/README.md) takes a blank PDF, returns a validated PredictFormSpec and scores it against a fixture. It uses the [shared prediction instructions](src/globalforms/predict_form_spec.pilot-2.md).
+- **Complete a Track B scenario.** The [Track B starter](examples/prediction/README.md#track-b--complete-a-scenario) accepts a reference or recovered spec and includes a scored pair of reviewer omissions.
 
 | Fixture | Source page | Track A | Track B | What to look for |
 |---|---:|---:|---:|---|
@@ -64,23 +139,11 @@ versus recovered-spec completion. An editable geometry experiment uses the same
 scorer as the fixture guide. The saved examples use only bundled synthetic data
 and run offline. Proposed policies are labelled separately.
 
-After installing the notebook extra below, open it with:
+Open it from the repository root:
 
 ```sh
 uv run --locked --extra notebook jupyter lab pilot/notebooks/GlobalForms-teaching.ipynb
 ```
-
-## Repository layout
-
-- [Pilot notebooks](pilot/notebooks/) introduce the fixture walkthrough and the participant lesson.
-- [Pilot discussion](pilot/discussion/README.md) records observations and proposed changes.
-- [FormSpec and scoring](src/globalforms/) provide the shared Python package.
-- [Gateway starter](examples/vercel-gateway/README.md) provides prediction and local scoring examples.
-- [Fixtures](fixtures/) supply reusable practice and regression inputs.
-
-- [Annotation app and translation harness](apps/annotation/README.md) describes the planned integration.
-- [Participant starter](starter/README.md) points to the practice workflow and records the release scope.
-- [Experiments](experiments/README.md) describes where to put reproducible experiment material.
 
 ## Run the notebook
 
@@ -234,9 +297,3 @@ uv run --locked python -m unittest discover -s tests -v
 ```
 
 The [incident baseline](fixtures/incident/regressions/published-scores.json) records counts from the published notebook at `2541662`. Tests also cover the five historical stages, Appendix A, paired completion, requiredness and legacy inline manifests. The [published incident walkthrough](https://github.com/globalforms/toolkit/blob/25416629a9bf765127320a988a39a27f91605ce0/GlobalForms-metric-pilot.ipynb) retains the original staged demonstrations. The independent locker receipt uses different fields, page dimensions and a recovered ID. Its expected section counts are one TP and one FN. Its two completion cases score 2/2 and 1/2.
-
-To regenerate the five historical blank incident PDFs and JSON files:
-
-```sh
-uv run --locked --extra pdf python scripts/export_incident_stages.py
-```

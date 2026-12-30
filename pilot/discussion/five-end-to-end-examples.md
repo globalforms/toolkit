@@ -23,4 +23,4 @@ Open one PR with all five reproducible examples, the evidence-backed spec change
 
 Jordy may ask Artemis where the samples are and can provide current-version Gemini predictions for a handful of forms if useful.
 
-[Coauthor discussion briefs](https://github.com/globalforms/toolkit/tree/main/docs/discussion)
+[Coauthor discussion briefs](README.md)

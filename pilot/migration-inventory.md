@@ -1,6 +1,17 @@
 # Metric pilot migration inventory
 
-Reviewed 11 December 2026 against `globalforms/toolkit` main at `41e98c2`. This is a reconciliation of sources for future integration. The onboarding branch is based on that revision.
+## Resolution and current layout
+
+- PR #17 merged as discussion material; #18 closed as superseded by its synthetic signature-and-stamp observation.
+- PR #13 merged as the Gateway example. The native Gemini adapter is tracked separately in [Form2Agent #338](https://github.com/Jordy-VL/form2agent/issues/338).
+- PR #5 merged as the teaching notebook.
+- PR #21 moved both notebooks and the discussion into [pilot/](./). The shared package, fixture identifiers, imports, and scorer entry points are unchanged.
+
+The [annotation and translation area](../apps/annotation/README.md), [starter entry point](../starter/README.md), and [experiment guide](../experiments/README.md) distinguish current material from later implementation. The repository cutover and remaining reorganization are tracked in [Form2Agent #339](https://github.com/Jordy-VL/form2agent/issues/339).
+
+## Initial inventory
+
+This snapshot records the initial review of the pilot at `41e98c2` on 11 December 2026. Branch and draft status below reflect that review.
 
 | Source | Relationship to main | Disposition before file moves |
 | --- | --- | --- |
@@ -15,17 +26,4 @@ Reviewed 11 December 2026 against `globalforms/toolkit` main at `41e98c2`. This 
 ## Annotation and translation sources
 
 - The private GlobalForms competition repository contains annotation schemas, guidelines, examples and validation code. Confirm the authoritative version and public-use clearance before importing any material.
-- Form2Agent contains a compact annotation reviewer and template-translation code. Inventory their runtime dependencies and exported data before deciding what can run within metric-pilot. The fixture notebook is the current onboarding entry point for annotation review.
-
-## Repository rename
-
-The repository is now `globalforms/toolkit`. Use the new clone URL in contributor instructions and Form2Agent submodule configuration. The Form2Agent submodule keeps its existing path and pinned revision.
-
-## Resolution and current layout
-
-- PR #17 merged as discussion material; #18 closed as superseded by its synthetic signature-and-stamp observation.
-- PR #13 merged as the Gateway example. The native Gemini adapter is tracked separately in [Form2Agent #338](https://github.com/Jordy-VL/form2agent/issues/338).
-- PR #5 merged as the teaching notebook.
-- PR #21 moved both notebooks and the discussion into [pilot/](./). The shared package, fixture identifiers, imports, and scorer entry points are unchanged.
-
-The [annotation and translation area](../apps/annotation/README.md), [starter entry point](../starter/README.md), and [experiment guide](../experiments/README.md) distinguish current material from later implementation. The repository cutover and remaining reorganization are tracked in [Form2Agent #339](https://github.com/Jordy-VL/form2agent/issues/339).
+- Form2Agent contains a compact annotation reviewer and template-translation code. Inventory their runtime dependencies and exported data before deciding what can run within Toolkit. The fixture notebook is the current onboarding entry point for annotation review.
