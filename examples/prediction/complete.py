@@ -4,7 +4,8 @@ from pathlib import Path
 
 import typer
 
-from globalforms.predict.cache import atomic_write, locked_result
+from globalforms.cache import atomic_write
+from globalforms.predict.cache import locked_result
 from globalforms.predict.documents import make_request
 from globalforms.predict.providers import resolve
 from globalforms.predict.transport import dispatch

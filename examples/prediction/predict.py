@@ -6,7 +6,7 @@ import sys
 import typer
 
 from globalforms.predict import run
-from globalforms.predict.cli import capture_warnings
+from globalforms.cli import capture_warnings
 
 LOCKER = Path(__file__).resolve().parents[2] / "fixtures/locker/locker.pdf"
 

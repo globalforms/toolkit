@@ -9,6 +9,10 @@ class ConsoleEntryTests(unittest.TestCase):
     def test_missing_extra_has_install_instructions(self):
         entry, = distribution("globalforms-metric-pilot").entry_points.select(
             group="console_scripts", name="globalforms")
-        with patch.dict(sys.modules, {"globalforms.predict.cli": None}):
-            with self.assertRaisesRegex(SystemExit, "Python 3.11.*uv sync --locked --extra predict"):
-                entry.load()()
+        from typer.testing import CliRunner
+
+        with patch.dict(sys.modules, {"globalforms.predict": None}):
+            result = CliRunner().invoke(entry.load(), ["inspect", "local"], terminal_width=160)
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("Python 3.11", result.output)
+        self.assertIn("uv sync --locked --extra predict", result.output)
