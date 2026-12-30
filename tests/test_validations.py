@@ -1,6 +1,7 @@
 """Source-grounded validation contracts, scoring and execution."""
 
 from copy import deepcopy
+from datetime import date
 from pathlib import Path
 from unittest import TestCase
 
@@ -8,8 +9,8 @@ from pydantic import ValidationError
 
 from globalforms import FormSpec, PredictionFormSpec
 from globalforms.fixtures import load_review
-from globalforms.metrics import track_a
-from globalforms.validations import Checksum, DateFormat, Length
+from globalforms.metrics import track_a, track_b
+from globalforms.validations import Checksum, DateFormat, Length, printed_date
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -51,10 +52,10 @@ class ValidationTests(TestCase):
         self.assertEqual(self.score(equivalent), (3, 1, 1))
 
     def test_formats_and_checksum_use_supplied_parameters(self):
-        date = load_review(FIXTURES / "incident/review.json").reference
-        self.assertFalse(date.failed_validations("review_date", "2024-02-29"))
+        incident = load_review(FIXTURES / "incident/review.json").reference
+        self.assertFalse(incident.failed_validations("review_date", "2024-02-29"))
         for invalid in ("2024-2-29", "2023-02-29", "29/02/2024"):
-            self.assertTrue(date.failed_validations("review_date", invalid))
+            self.assertTrue(incident.failed_validations("review_date", invalid))
         args = dict(kind="date_format", fields=["date"], evidenceIds=["printed"])
         for mask, result in [("DD/MM/YYYY", True), ("MM/DD/YYYY", False)]:
             self.assertEqual(DateFormat(**args, format=mask).accepts("29/02/2024"), result)
@@ -69,6 +70,28 @@ class ValidationTests(TestCase):
         prediction = deepcopy(gold)
         prediction["validations"][0]["remainder"] = 0
         self.assertEqual(track_a(prediction, gold)[1]["validation"], (0, 1, 1))
+
+    def test_roc_date(self):
+        bundle = load_review(FIXTURES / "roc-date/review.json")
+        gold = bundle.reference.model_dump(exclude_unset=True)
+        self.assertEqual([not bundle.reference.failed_validations("date", value)
+                          for value in bundle.validation_probes], [True, True, True, False, False, False])
+        self.assertEqual(printed_date("113年5月1日", "Y年M月D日", "roc"), date(2024, 5, 1))
+        self.assertEqual(printed_date("2024年5月1日", "Y年M月D日"), date(2024, 5, 1))
+        # The calendar is a diagnostic. Leaving it out does not change the ranked components.
+        ranked, diagnostics = track_a(bundle.track_a[0].spec.model_dump(exclude_unset=True), gold)
+        self.assertEqual(diagnostics["validation"], (0, 1, 1))
+        self.assertEqual(ranked, track_a(gold, gold)[0])
+        self.assertEqual([track_b(case.submitted, case.expected, gold)["value"]
+                          for case in bundle.track_b], [(4, 4), (3, 4)])
+
+    def test_calendar_defaults_to_gregorian(self):
+        args = dict(kind="date_format", fields=["date"], evidenceIds=["printed"])
+        self.assertEqual(DateFormat(**args, format="DD/MM/YYYY").claims(),
+                         DateFormat(**args, format="DD/MM/YYYY", calendar="gregorian").claims())
+        # An unusual pair stays a valid record, so it costs one claim and not the whole prediction.
+        paired = DateFormat(**args, format="YYYY-MM-DD", calendar="roc")
+        self.assertEqual([paired.accepts(v) for v in ("113-05-01", "2024-05-01")], [True, False])
 
     def test_version_evidence_and_parameter_boundaries(self):
         old = deepcopy(self.gold)

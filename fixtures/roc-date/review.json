@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "pdf": "receipt.pdf",
+  "reference": "reference.json",
+  "page": 1,
+  "crop": [
+    20,
+    18,
+    555,
+    288
+  ],
+  "validation_probes": [
+    "113年5月1日",
+    "113年05月01日",
+    "元年1月1日",
+    "112年2月29日",
+    "2024年5月1日",
+    "113/5/1"
+  ],
+  "track_a": [
+    {
+      "layer": "validation",
+      "spec": "predictions/calendar-omitted.json",
+      "title": "Omitted ROC calendar",
+      "explanation": "The form prints 中華民國 before the year. Without the calendar, year 113 is not accepted."
+    }
+  ],
+  "track_b": [
+    {
+      "scenario_file": "scenarios/refund.txt",
+      "expected": "expected/refund.json",
+      "title": "ROC answer",
+      "submitted": "submissions/roc.json",
+      "explanation": "The form prints 中華民國, so the year is 113. All four answers are correct."
+    },
+    {
+      "scenario_file": "scenarios/refund.txt",
+      "expected": "expected/refund.json",
+      "title": "ISO answer",
+      "submitted": "submissions/iso.json",
+      "explanation": "2024 does not fit a year that follows 中華民國. The date loses one of the four expected answers."
+    }
+  ]
+}
