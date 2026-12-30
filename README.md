@@ -91,6 +91,12 @@ and [prediction guide](docs/prediction.md) for hosted providers, credentials,
 cache controls, offline tests and benchmarking. Hosted requests send the document
 to the service and may incur charges.
 
+### Generate and translate DocLang forms
+
+On Apple silicon, [generate DocLang pages and viewer packages](docs/doclang.md) with the `doclang` extra.
+To [translate an existing export](docs/doclang.md#translate-a-blank-form), install the `translate` extra.
+Translation changes the text layer and preserves the original page images.
+
 ### Complete a scenario
 
 Use the same model identifiers for both tracks. See the [starter guide](examples/prediction/README.md) for validation, scoring and cache behavior.
