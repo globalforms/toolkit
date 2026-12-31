@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "pdf": "form.pdf",
+  "reference": "reference.json",
+  "page": 1,
+  "crop": [
+    15,
+    8,
+    565,
+    375
+  ]
+}

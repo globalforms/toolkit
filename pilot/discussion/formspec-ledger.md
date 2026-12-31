@@ -1,30 +1,28 @@
 # Advanced FormSpec attributes
 
-Reviewed 30 December 2026 against [main at e84b280](https://github.com/globalforms/toolkit/tree/e84b280). The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
+Reviewed 31 December 2026 against [main at c62137a](https://github.com/globalforms/toolkit/tree/c62137a) with [PR #49]. The producer contract is **pilot-2**. The first two columns describe current support. The last column tracks proposed changes. Open and draft PRs are excluded from current support.
 
-**Review priority** — Review choice bounds and attachment requests together in [PR #49], which includes [PR #48]. Rules for multi-select controllers, conditional document requests and Track B attachment completion remain open under [#46]. Repeated records remain separate under [#44].
+**Review priority** — Review the `pilot-3` reader in [PR #49] as a whole: choice bounds, attachment requests and [rules](rules-engine.md). The producer contract stays `pilot-2`. Scoring the new rules, Track B completeness and repeated records ([#44]) remain open.
 
 ## Field structure and rules
 
 | Attribute | Current schema and scoring | Pending work and status |
 | --- | --- | --- |
-| Choice cardinality | A choice can carry `[min, max]`. Track A checks it when present in the reference. Track B compares a single value. | **Open** [PR #49] adds named bounds and multi-select answers for `pilot-3` references. Earlier references retain scalar scoring. [#44] also covers attachment and record counts. |
-| Attachments | A checkbox can record a declaration. There is no field for the supporting documents themselves. | **Open** [PR #49] adds a Track A diagnostic for examples 3 and 4 of [#47]. Examples 1, 2 and 5 depend on [#46]. Track B remains open. |
+| Choice cardinality | Through `pilot-2` a choice can carry `[min, max]`. From `pilot-3` it carries [named bounds](cardinality-bounds.md) and Track B compares several selected options. Earlier references retain scalar scoring. | **Experimental.** [#44] also covers record counts and distinct document types. |
+| Attachments | From `pilot-3` an [attachment field](attachment-fields.md) records a document request. Track A reports requests in a diagnostic outside the ranked components. A rule can require, prohibit or test a request, which covers all five examples of [#47]. | **Experimental.** Review request matching. Rules on requests and supplied documents are not scored. |
 | Repeated records | Sections can nest. There is no repeat declaration or matching of record instances. | **Discussion** [Repeating blocks](repeats-5-pages.md) and [#44]. Define instance alignment and count records independently of printed rows. |
 | Composite fields | Fields can own multiple regions. Only sections have a parent link. | **Decision pending** [#40]. Test whether a parent field adds meaning and how to avoid scoring a child twice. |
 | Tables | Regions have page coordinates. No explicit row, column or header links. | **Investigation** [#41]. Compare recovery from geometry and evidence with explicit table annotations. |
-| Applicability | A choice option can activate fields or sections through `eq` or `ne`. Track A scores rule edges. Track B uses reviewed expected entries to identify active fields. | **Under discussion** [#46] proposes conditions on values, presence and combinations of facts. Cross-field consistency remains open. |
-| Requiredness | Choice-triggered `required` rules have a separate Track A diagnostic. Track B can credit a missing answer when expected. Its `complete` result measures case success, not submission readiness. | **Under discussion** [#46] distinguishes printed obligations, prohibitions and explicit optionality. [#7] needs a separate readiness check with required, optional and prefilled cases. |
+| Applicability | Through `pilot-2` a choice option activates fields or sections through `eq` or `ne`, and Track A ranks those edges. From `pilot-3` a [`not_fill` rule](rules-engine.md) can depend on ticked options, supplied answers, printed facts and combinations. It is not scored yet. Track B uses reviewed expected entries to identify active fields. | **Experimental.** Review the format under [#46]. A declaration that contradicts supplied documents is not reported. |
+| Requiredness | Through `pilot-2` choice-triggered `required` rules are a Track A diagnostic. From `pilot-3` `fill` and `optional` rules share the conditions above and are not scored yet. Track B can credit a missing answer when expected. Its `complete` result measures case success, not submission readiness. | **Decision pending** [#46]: which actions to rank. [#7] needs a separate readiness check with required, optional and prefilled cases. |
 | Roles and section titles | Track A scores section membership and resolves roles from field, ancestor sections, then evaluator default. Titles are stored without a separate title score. | **Discussion** [Roles](role-evaluation.md) and [section titles](section-titles-5-pages.md). Decide how section context distinguishes similar fields and actors. |
 | Evidence | Fields, sections, rules and validations can cite anchors. Track A compares validation claims independently of citation quality. | **Proposal** [#39] measures field evidence recovery alongside alignment coverage. |
 
-## Rules under discussion in [#46]
+## Rules in `pilot-3`
 
-The [proposal based on 26 forms](https://github.com/globalforms/toolkit/issues/46#issuecomment-8088143561) uses `fill`, `not_fill` and `optional` for printed instructions. A field without a printed instruction gets no rule. Only an explicit instruction makes it optional. Cardinality, roles, validation and printed “N/A” markers are separate concerns.
+[When to fill a field](rules-engine.md) implements the [proposal based on 26 forms](https://github.com/globalforms/toolkit/issues/46#issuecomment-8088143561) and the [28 December clarification](https://github.com/globalforms/toolkit/issues/46#issuecomment-8139513444). Rules use `fill`, `not_fill` and `optional` for printed instructions. A field without a printed instruction gets no rule. A section is shorthand for the same action on every field, with no inheritance or override priority. Cardinality, roles, validation and printed “N/A” markers are separate concerns. See the [tests](../../tests/test_rules.py) and [fixture](../../fixtures/rules/review.json).
 
-The [28 December clarification](https://github.com/globalforms/toolkit/issues/46#issuecomment-8139513444) treats a section as shorthand when the same action applies to every field. There is no inheritance or override priority. If a spouse section asks for an employer only when the spouse works, the employer rule includes both conditions. An explicitly optional fax gets its own rule. A single `not_fill` can still cover the whole section when there is no spouse.
-
-**Open questions** — How should annotations identify printed facts so predictions can match them and scenarios can assign true, false or unknown? How should a declaration be checked against independently required proof? The discussion favors dropping `iff`. A separate consistency check remains undecided.
+**Open questions** — Which actions should Track A rank? How prescriptive must the wording of printed facts be for predictions to match them consistently? How should a declaration be checked against independently required proof? “At least one of these”, number and age comparisons, and rules inside repeated records are not supported.
 
 **Next test** — The [proposed Track B review](https://github.com/globalforms/toolkit/issues/46#issuecomment-8093533087) will use multiple scenarios per form on a subset of the 26 forms. Check whether Track A annotations suffice to decide applicability, requiredness, validity and submission completeness, including section exceptions and additional conditions.
 

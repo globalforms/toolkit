@@ -19,6 +19,9 @@ See the [advanced FormSpec attribute ledger](formspec-ledger.md) for current sco
 | [Shifted answer-box matching](track-a-shifted-box-matching.md) | When should Track A allow a second alignment pass for shifted boxes? |
 | [Annotation and prompt guidance](annotation-and-prompt-guidance.md) | Which conventions should annotators and participants share for grouping, labels, and evidence? |
 | [Signature and stamp requirements](signature-or-stamp-observation.md) | Does the pilot need to distinguish permitted marks, scenario evidence, and submission readiness? |
+| [How many options to tick](cardinality-bounds.md) | Should choice cardinality use named bounds, and how should Track A and Track B score them? [Issue #44](https://github.com/globalforms/toolkit/issues/44) |
+| [Documents to enclose](attachment-fields.md) | Should FormSpec record document requests as attachment fields, and how should Track A match and score them? [Issue #47](https://github.com/globalforms/toolkit/issues/47) |
+| [When to fill a field](rules-engine.md) | Should rules say fill, not fill or optional, with printed facts for conditions no box asks? [Issue #46](https://github.com/globalforms/toolkit/issues/46) |
 
 ## Synthetic worked examples adapted from Jishu Sengupta
 

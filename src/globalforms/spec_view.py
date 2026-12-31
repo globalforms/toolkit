@@ -12,6 +12,7 @@ _GROUPS = {
     "sections": "#475569",
     "fields": "#16549a",
     "regions": "#2b663f",
+    "facts": "#8b5108",
     "rules": "#8b5108",
     "validations": "#a12749",
     "evidence": "#475569",

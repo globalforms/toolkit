@@ -1,9 +1,11 @@
 """Page overlays in one-based, top-left PDF points. No plotting dependency."""
 
 from dataclasses import asdict, dataclass
+from textwrap import fill
 from typing import Iterable, Literal
 
-from .spec import FormSpec
+from .rules import checks, sentence
+from .spec import ChoiceRule, FormSpec, bounds
 from .validations import describe
 
 Layer = Literal["geometry", "fields", "sections", "roles", "rules", "validation"]
@@ -50,6 +52,9 @@ def page_marks(spec: FormSpec, page: int, *, default_role: str | None = None) ->
         while section_id is not None:
             ancestors.append(section_id)
             section_id = spec.sections[section_id].parent
+        if field.type == "attachment":
+            marks.extend(_request_marks(spec, field_id, field, page, ancestors))
+            continue
         for region_id in field.regions:
             region = spec.regions[region_id]
             if region.page != page:
@@ -82,15 +87,67 @@ def page_marks(spec: FormSpec, page: int, *, default_role: str | None = None) ->
                 add("roles", section.role, role_section, evidence(section.evidenceIds))
             elif default_role is not None:
                 add("roles", default_role)
-            for rule in spec.rules:
-                if field_id not in rule.fields and not any(s in rule.sections for s in ancestors):
-                    continue
-                control = spec.fields[rule.controller]
-                widget = control.options[rule.option]
-                op = "=" if rule.op == "eq" else "≠"
-                condition = f"{control.label} {op} {rule.option}"
-                add("rules", f"{condition} → {rule.effect}", widget, spec.regions[widget],
-                    condition=condition, effect=rule.effect)
+            for condition, effect, source_id, source in _rule_sources(spec, field_id, ancestors):
+                add("rules", f"{condition} → {effect}", source_id, source, condition=condition, effect=effect)
+    return marks
+
+
+def _rule_sources(spec, field_id, ancestors):
+    """Yield (condition, effect, source ID, source anchor) for each rule on a field.
+
+    A rule with several checks yields one entry per check, so each arrow starts at what it reads.
+    An unconditional rule starts at the printed instruction.
+    """
+    data = None
+    for rule in spec.rules:
+        if field_id not in rule.fields and not any(s in rule.sections for s in ancestors):
+            continue
+        if isinstance(rule, ChoiceRule):
+            control = spec.fields[rule.controller]
+            widget = control.options[rule.option]
+            op = "=" if rule.op == "eq" else "≠"
+            yield f"{control.label} {op} {rule.option}", rule.effect, widget, spec.regions[widget]
+            continue
+        data = data or spec.model_dump()
+        condition = rule.model_dump()["if"]
+        text = sentence(condition, data)
+        for check in checks(condition) or [None]:
+            if check is None:
+                source_id = rule.evidenceIds[0]
+            elif "fact" in check:
+                source_id = spec.facts[check["fact"]].evidenceIds[0]
+            else:
+                control = spec.fields[check["field"]]
+                source_id = control.options[check["value"]] if "value" in check else (
+                    [*control.regions, *control.evidenceIds][0])
+            yield text, rule.then, source_id, spec.regions.get(source_id) or spec.evidence[source_id]
+
+
+def _count(cardinality):
+    low, high = bounds(cardinality)
+    if low is not None and low == high:
+        return f" (exactly {low})"
+    if low is not None and high is not None:
+        return f" ({low} to {high})"
+    if low is not None:
+        return f" (at least {low})"
+    return f" (at most {high})" if high is not None else ""
+
+
+def _request_marks(spec, field_id, field, page, ancestors):
+    """A document request has no answer box, so mark it on its printed request."""
+    marks = []
+    label = f"{field.label}: {' / '.join(field.options)}{_count(field.cardinality)}"
+    for key in field.evidenceIds:
+        anchor = spec.evidence[key]
+        if anchor.page != page:
+            continue
+        box = tuple(anchor.bbox)
+        marks.append(Mark("fields", page, field_id, key, box, label, field_id, field_type=field.type))
+        for condition, effect, source_id, source in _rule_sources(spec, field_id, ancestors):
+            marks.append(Mark("rules", page, field_id, key, box, f"{condition} → {effect}", source_id,
+                              source.page, tuple(source.bbox), field_type=field.type,
+                              condition=condition, effect=effect))
     return marks
 
 
@@ -159,6 +216,9 @@ def draw_layer(ax, marks: Iterable[Mark], layer: Layer, *, color="#256281", line
         for (condition, target, source_page, page), effects in rule_key.items():
             source = f" (p. {source_page})" if source_page != page and source_page else ""
             lines.append(f"{condition}{source} → {target}  ({', '.join(effects)})")
+        if len(lines) > 4:
+            # Wrap a long list, so its width does not shrink the page.
+            lines = [fill(line, width=74, subsequent_indent="    ") for line in lines]
         ax.text(0, -.04, "\n".join(lines), transform=ax.transAxes, va="top",
                 fontsize=9, color=color, parse_math=False)
 
@@ -207,4 +267,11 @@ def compare_layer(reference, prediction, layer: Layer, page_size, *, image=None,
         page_axes(ax, page_size, image=image, crop=crop)
         draw_layer(ax, marks, layer, color=color, section_colors=colors)
         ax.set_title(title, loc="left", fontsize=11, color=color)
+    if layer == "rules":
+        # Leave room for a long rule list below the pages.
+        rows = max(sum(text.get_text().count("\n") + 1 for text in ax.texts if text.get_text()) for ax in axes)
+        if rows > 4:
+            fig.set_figheight(6 + .16 * rows)
+            for ax in axes:
+                ax.set_anchor("N")
     return fig

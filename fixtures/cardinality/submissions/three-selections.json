@@ -1,0 +1,21 @@
+{
+  "name": {
+    "value": "Robin Lee"
+  },
+  "updates": {
+    "value": [
+      "Service",
+      "Billing"
+    ]
+  },
+  "time": {
+    "value": "Evening"
+  },
+  "methods": {
+    "value": [
+      "Phone",
+      "Email",
+      "Post"
+    ]
+  }
+}
