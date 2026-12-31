@@ -18,6 +18,8 @@ Use [CONTRIBUTE.MD](CONTRIBUTE.MD) to propose a change to FormSpec, annotation g
 
 ## Check a change
 
+Follow the [required FormSpec ledger update](CONTRIBUTE.MD#required-formspec-ledger-update). Update the ledger in the same PR for relevant changes, or explain why there is no impact in the PR template.
+
 Run the fast fixture check from the README first. Then run the suite below. PDF-backed checks use Poppler's `pdfinfo` and `pdftoppm` on PATH. Use the README's notebook instructions for changes to figures or the review workflow.
 
 ```sh

@@ -2,6 +2,10 @@
 
 This repository contains the GlobalForms competition pilot for Track A (form specification recovery) and Track B (scenario-based form completion).
 
+See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support and open proposals.
+
+**Rules status (30 December 2026)** — [#46](https://github.com/globalforms/toolkit/issues/46) is under discussion. [#49](https://github.com/globalforms/toolkit/pull/49) combines choice bounds and attachment requests. Conditional requests and Track B attachment completion still depend on the rules proposal. The pilot-2 schema and scoring are unchanged. See [merged tools and evidence](pilot/discussion/formspec-ledger.md#merged-tools-and-evidence) for DocLang and recovery, and [related reviews](pilot/discussion/formspec-ledger.md#related-reviews) for the editor, rendering and calendars.
+
 ## Quickstart
 
 Install Git and uv. Within a clone of this repository, run the following from the root using Python 3.10 or later. The initial dependency install may need network access. The fixture itself runs locally with no API keys, notebook extras, or Poppler.
@@ -86,6 +90,12 @@ The CLI saves results under `output/runs/`. See the [Python example](examples/pr
 and [prediction guide](docs/prediction.md) for hosted providers, credentials,
 cache controls, offline tests and benchmarking. Hosted requests send the document
 to the service and may incur charges.
+
+### Generate and translate DocLang forms
+
+On Apple silicon, [generate DocLang pages and viewer packages](docs/doclang.md) with the `doclang` extra.
+To [translate an existing export](docs/doclang.md#translate-a-blank-form), install the `translate` extra.
+Translation changes the text layer and preserves the original page images.
 
 ### Complete a scenario
 

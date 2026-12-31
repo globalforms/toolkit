@@ -8,12 +8,13 @@ from time import perf_counter
 
 from pypdfium2 import PdfiumError
 
-from .cache import atomic_write, locked_result
+from globalforms.cache import atomic_write
+from globalforms.paths import cache_root
+from globalforms.sources import read_source
+from .cache import locked_result
 from .documents import VERSION, normalize, prepare, validate_spec
-from .providers import resolve
-from .paths import cache_root
 from .options import Strategy
-from .sources import read_source
+from .providers import resolve
 from .transport import dispatch
 
 

@@ -1,5 +1,18 @@
 # Internal contributor guide
 
+## Required FormSpec ledger update
+
+Every relevant pull request must update the [FormSpec ledger](pilot/discussion/formspec-ledger.md) in the same PR before merge. This includes changes to any of the following:
+
+- Schema, wire format, supported versions or producer requirements.
+- Annotation guidance, prediction output, rendering or completion semantics.
+- Track A or Track B matching, scoring, diagnostics or evaluation policy.
+- A tracked proposal or decision, including new evidence that changes a conclusion.
+
+Update the affected rows or add a row if needed. Describe the behavior that will ship with this PR, identify affected versions, link supporting tests or evidence and retain unresolved questions. Keep proposals in the pending column and label experiments explicitly. A merged discussion brief alone does not establish support.
+
+Use the [PR template](.github/pull_request_template.md) to identify the entries changed or explain why the ledger remains accurate. Refactoring, infrastructure work and editorial corrections with no such impact are exempt from editing the ledger. Reviewers must check the entries or the no-impact explanation before approving. Request changes if a relevant update is missing.
+
 ## Proposing a FormSpec change
 
 Use this process for changes to what FormSpec can express, how annotations use it, or how Track A and Track B score it. Discussion briefs can be accepted while their observations and proposed changes are still under review. Record the decision separately from the discussion.

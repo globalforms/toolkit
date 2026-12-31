@@ -16,7 +16,7 @@ if find_spec("pydantic_ai") is None:
 from typer.testing import CliRunner
 
 from globalforms.predict import predict
-from globalforms.predict.cli import app
+from globalforms.cli import app
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "models.toml"
@@ -29,7 +29,7 @@ class PredictionExamples(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.enterContext(patch("globalforms.predict.paths.CHECKOUT", self.root))
+        self.enterContext(patch("globalforms.paths.CHECKOUT", self.root))
         self.enterContext(patch.dict("os.environ", {"GLOBALFORMS_CACHE_DIR": str(self.root / "cache")}, clear=True))
         self.reference = json.loads((FIXTURE / "reference.json").read_bytes())
         self.send = self.enterContext(patch("globalforms.predict.api.dispatch", return_value=self.reference))
