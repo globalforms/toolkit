@@ -37,6 +37,23 @@ See the [advanced FormSpec attribute ledger](formspec-ledger.md) for current sco
 | [Text renderings](text-renderings-5-pages.md) | Which valid renderings of the same text should receive credit? |
 | [Units](units-5-pages.md) | How should the spec and evaluator handle printed units and equivalent quantities? |
 
+## Observed in pilot-corpus forms, with pictures
+
+The first nine briefs each show five forms from the pilot corpus. The field rendering brief revisits three excerpts and adds two synthetic contrasts. The attachment examples follow [#49](https://github.com/globalforms/toolkit/pull/49). The rules and repeats briefs distinguish current discussions from earlier encodings. Field rendering remains a proposal. The pictures are redrawn excerpts in our own wording: they keep each form's layout and mark what the example is about, without corpus page images, document identifiers or original text.
+
+| Read | Decision for review |
+| --- | --- |
+| [Documents to attach](observed/attachments.md) | Should FormSpec gain an attachment field for documents the form asks for? |
+| [Labels](observed/labels.md) | Should Track A compare labels by text similarity instead of exact match? |
+| [Narratives](observed/narratives.md) | Should Track B judge free-text answers by the facts they state? |
+| [Numbers](observed/numbers.md) | Should Track B compare numeric answers by value instead of text? |
+| [Repeating blocks](observed/repeats.md) | How should FormSpec mark printed copies of one block and their limits? |
+| [Rules](observed/rules.md) | Should a rule condition test typed answers, unasked facts, and combinations? |
+| [Section titles](observed/section-titles.md) | Should Track A score section titles that say whose data a block holds? |
+| [Text renderings](observed/text-renderings.md) | Should Track B accept the other correct ways to write the same text? |
+| [Units](observed/units.md) | Should FormSpec record the printed unit of a value? |
+| [Field rendering](observed/field-rendering.md) | Should a field record how to mark its answer when the form specifies it? |
+
 Earlier review threads remain available for [Jishu's examples](https://github.com/globalforms/toolkit/pull/10), [the Aetna review](https://github.com/globalforms/toolkit/pull/12), [shifted-box matching](https://github.com/globalforms/toolkit/pull/14), and [annotation guidance](https://github.com/globalforms/toolkit/pull/15). The [Python Gateway, contract and scoring starter](https://github.com/globalforms/toolkit/pull/13) has its own implementation review.
 
 ## Recovery audit and geometry experiment

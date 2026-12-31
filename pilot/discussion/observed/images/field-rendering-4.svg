@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="154" viewBox="0 0 840 154">
+  <title>Cross beside each document enclosed</title>
+  <rect width="840" height="154" fill="white"/>
+  <rect x="14" y="12" width="478" height="34" fill="#ffefdb" stroke="#cf7100" stroke-width="2"/>
+  <g fill="#191919" font-family="sans-serif" font-size="19">
+    <text x="22" y="35" font-weight="bold">Put a cross (X) beside each item you enclose.</text>
+    <text x="55" y="84">Copy of passport</text>
+    <text x="55" y="126">Proof of address</text>
+  </g>
+  <path d="M20 66h20v20H20z M20 108h20v20H20z" fill="#e1f3df" stroke="#267326" stroke-width="2"/>
+</svg>
