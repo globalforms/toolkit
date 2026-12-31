@@ -110,7 +110,8 @@ def rule_edges(spec, ref, alignment, effect="applicable"):
     # One edge per target, with the full truth table. Unmatched edges remain errors.
     result = Counter()
     for rule in spec["rules"]:
-        if rule.get("effect", "applicable") != effect:
+        # The if/then rules of pilot-3 are not scored yet.
+        if "if" in rule or rule.get("effect", "applicable") != effect:
             continue
         source = rule["controller"]
         controller = alignment.get(source, ("unmatched", source))

@@ -15,6 +15,7 @@ from .metrics import (SCORER_VERSION, TrackAFlag, attachment_requests, f1, track
 from .metrics.alignment import align, region_iou
 from .metrics.track_a import choice_condition
 from .overlays import compare_layer, draw_layer, draw_region_pair, page_axes, page_marks
+from .rules import sentence
 from .spec_view import formspec_html
 from .validations import describe
 
@@ -79,6 +80,11 @@ def show_rule_effects(spec):
         "required": {True: "required when active", False: "no requirement from this rule", None: "unresolved"},
     }
     for rule in reference["rules"]:
+        if "if" in rule:
+            names = [reference["fields"][key]["label"] for key in rule["fields"]]
+            names.extend(f"every field in {reference['sections'][key]['title']}" for key in rule["sections"])
+            print(f"if {sentence(rule['if'], reference)}: {rule['then']} → {', '.join(names)}")
+            continue
         controller = reference["fields"][rule["controller"]]
         effect = rule.get("effect", "applicable")
         targets = [reference["fields"][key]["label"] for key in rule.get("fields", ())]

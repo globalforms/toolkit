@@ -1,9 +1,11 @@
 """Wire format of the staged synthetic fixtures. Coordinates are top-left PDF points."""
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, NonNegativeInt, PositiveInt, model_validator
+from pydantic import (BaseModel, ConfigDict, Discriminator, Field, FiniteFloat, NonNegativeInt, PositiveInt, Tag,
+                      model_validator)
 
+from .rules import Fact, Rule, checks
 from .validations import Constraint, DateFormat, DateValidation, ReadableConstraint
 
 
@@ -146,13 +148,27 @@ class ChoiceRule(Model):
     evidenceIds: list[str] = Field(default_factory=list)
 
 
+def _rule_format(value):
+    if not isinstance(value, (dict, BaseModel)):
+        return None
+    names = value.keys() if isinstance(value, dict) else type(value).model_fields.keys()
+    return "choice" if "controller" in names or "effect" in names else "rule"
+
+
+# ChoiceRule through pilot-2, Rule from pilot-3. check_references enforces the version.
+VersionedRule = Annotated[Annotated[ChoiceRule, Tag("choice")] | Annotated[Rule, Tag("rule")],
+                          Discriminator(_rule_format)]
+
+
 class FormSpec(Model):
     schemaVersion: Literal["pilot-0", "pilot-1", "pilot-2", "pilot-3"]
     fields: dict[str, Annotated[EntryField | VersionedChoiceField | AttachmentField, Field(discriminator="type")]]
     sections: dict[str, Section]
     regions: dict[str, Anchor]
     evidence: dict[str, Anchor]
-    rules: list[ChoiceRule]
+    # Printed conditions no box asks, from pilot-3. Rules refer to them by ID.
+    facts: dict[str, Fact] = Field(default_factory=dict)
+    rules: list[VersionedRule]
     validations: list[ReadableConstraint]
 
     def failed_validations(self, field_id: str, value: str) -> list[ReadableConstraint]:
@@ -197,10 +213,18 @@ class FormSpec(Model):
                     raise ValueError(f"Cyclic or unknown section {section!r}")
                 seen.add(section)
                 section = self.sections[section].parent
+        if legacy_version and "facts" in self.model_fields_set:
+            raise ValueError("Printed facts require pilot-3")
         for rule in self.rules:
-            controller = self.fields.get(rule.controller)
-            if not isinstance(controller, ChoiceField) or rule.option not in controller.options:
-                raise ValueError(f"Unknown controller or option in rule for {rule.controller!r}")
+            if legacy_version != isinstance(rule, ChoiceRule):
+                raise ValueError("Rules with if and then require pilot-3" if legacy_version else
+                                 f"Write rules with if and then in {self.schemaVersion}")
+            if isinstance(rule, ChoiceRule):
+                controller = self.fields.get(rule.controller)
+                if not isinstance(controller, ChoiceField) or rule.option not in controller.options:
+                    raise ValueError(f"Unknown controller or option in rule for {rule.controller!r}")
+            else:
+                self._check_condition(rule)
             if (not rule.fields and not rule.sections or set(rule.fields) - self.fields.keys()
                     or set(rule.sections) - self.sections.keys()):
                 raise ValueError("Missing or unknown rule target")
@@ -217,10 +241,25 @@ class FormSpec(Model):
                     raise ValueError(f"Calendar validator requires a date field at {key!r}")
                 if self.fields[key].type in ("choice", "attachment"):
                     raise ValueError(f"Expected an entry field at {key!r}")
-        for item in [*self.fields.values(), *self.sections.values(), *self.rules, *self.validations]:
+        for item in [*self.fields.values(), *self.sections.values(), *self.facts.values(), *self.rules,
+                     *self.validations]:
             if set(item.evidenceIds) - self.evidence.keys():
                 raise ValueError("Unknown source evidence ID")
         return self
+
+    def _check_condition(self, rule):
+        """Every check names a known fact, an answerable field or one of a choice's printed options."""
+        for check in checks(rule.model_dump()["if"]):
+            if "fact" in check:
+                if check["fact"] not in self.facts:
+                    raise ValueError(f"Unknown printed fact {check['fact']!r}")
+                continue
+            field = self.fields.get(check["field"])
+            if field is None:
+                raise ValueError(f"Unknown field {check['field']!r} in a rule condition")
+            if check["op"] != "exists" and (field.type != "choice" or check["value"] not in field.options):
+                raise ValueError(f"{check['op']} needs a printed option of a choice field, not "
+                                 f"{check['value']!r} at {check['field']!r}")
 
 
 class PredictFormSpec(FormSpec):
@@ -228,6 +267,8 @@ class PredictFormSpec(FormSpec):
     schemaVersion: Literal["pilot-2"]
     # The pilot-2 producer contract keeps the positional pair until the next version is agreed.
     fields: dict[str, Annotated[EntryField | ChoiceField, Field(discriminator="type")]]
+    facts: ClassVar[dict] = {}  # Not part of the pilot-2 wire format.
+    rules: list[ChoiceRule]
     validations: list[Constraint]
 
 

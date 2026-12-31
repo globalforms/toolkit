@@ -38,13 +38,13 @@
       "layer": "fields",
       "spec": "predictions/shared-sentence.json",
       "title": "Both bank documents cite the whole line",
-      "explanation": "Ambiguous. The deposit slip and the cancelled cheque are both grounded on the whole line, which covers both printed clauses. Either pairing fits the evidence, so neither request is matched and both rules miss."
+      "explanation": "Ambiguous. The deposit slip and the cancelled cheque are both grounded on the whole line, which covers both printed clauses. Either pairing fits the evidence, so neither request is matched."
     },
     {
       "layer": "rules",
       "spec": "predictions/swapped-branches.json",
       "title": "Account branches swapped",
-      "explanation": "Savings requires the cancelled cheque and Cheque requires the deposit slip. The requests match, but both requiredness rules are wrong."
+      "explanation": "Savings requires the cancelled cheque and Cheque requires the deposit slip. The requests match. Both rules are wrong, which is not scored yet."
     }
   ]
 }

@@ -4,7 +4,7 @@ This repository contains the GlobalForms competition pilot for Track A (form spe
 
 See the [advanced FormSpec attribute ledger](pilot/discussion/formspec-ledger.md) for current scoring support and open proposals.
 
-**Rules status (30 December 2026)** — [#46](https://github.com/globalforms/toolkit/issues/46) is under discussion. [#49](https://github.com/globalforms/toolkit/pull/49) combines choice bounds and attachment requests. Conditional requests and Track B attachment completion still depend on the rules proposal. The pilot-2 schema and scoring are unchanged. See [merged tools and evidence](pilot/discussion/formspec-ledger.md#merged-tools-and-evidence) for DocLang and recovery, and [related reviews](pilot/discussion/formspec-ledger.md#related-reviews) for the editor, rendering and calendars.
+**Rules status (31 December 2026)** — [#49](https://github.com/globalforms/toolkit/pull/49) adds a `pilot-3` reader with choice bounds, attachment requests and the rules proposed in [#46](https://github.com/globalforms/toolkit/issues/46). See [when to fill a field](pilot/discussion/rules-engine.md). The rules are not scored yet. Which actions to rank and Track B completeness remain open. The pilot-2 schema and scoring are unchanged. See [merged tools and evidence](pilot/discussion/formspec-ledger.md#merged-tools-and-evidence) for DocLang and recovery, and [related reviews](pilot/discussion/formspec-ledger.md#related-reviews) for the editor, rendering and calendars.
 
 ## Quickstart
 
@@ -138,6 +138,7 @@ Open [the incident editor](http://127.0.0.1:8765). On `main`, use the pilot note
 | [Length](fixtures/length/review.json) | 1 | 1 | 0 | Three identifier fields with different evidence for length and digit constraints |
 | [Cardinality](fixtures/cardinality/review.json) | 1 | 4 | 3 | Tick two, tick at least one and tick one, written as named bounds, with answers that tick too few or too many |
 | [Attachments](fixtures/attachments/review.json) | 1 | 6 | 0 | Document requests without an answer box: types, a minimum of two photos, account branches, and two requests citing one line |
+| [Rules](fixtures/rules/review.json) | 1 | 0 | 0 | How rules are written: several ticks, a printed fact no box asks, and conditional documents |
 | [Locker](fixtures/locker/review.json) | 2 | 2 | 2 | Cached Flash-Lite boxes, matched-box IoUs, and role F1 with and without the Custodian default |
 
 ## Learn the spec and metrics
@@ -296,9 +297,15 @@ Track A compares `pilot-2` pairs exactly, as published. Other comparisons drop b
 
 ### Document requests
 
-From `pilot-3` a field may be a request for documents, as proposed in [#47](https://github.com/globalforms/toolkit/issues/47): `{"type": "attachment", "options": ["Passport-size photo"], "regions": [], "evidenceIds": ["photos_line"], "cardinality": {"min": 2}}`. `options` lists the document types that satisfy the request. A request has no answer box, so `evidenceIds` must cite the printed request. Its bounds count supplied documents, so they may exceed the number of types. A rule may target a request but not be controlled by one, and a request carries no validations. The producer contract stays `pilot-2`.
+From `pilot-3` a field may be a request for documents, as proposed in [#47](https://github.com/globalforms/toolkit/issues/47): `{"type": "attachment", "options": ["Passport-size photo"], "regions": [], "evidenceIds": ["photos_line"], "cardinality": {"min": 2}}`. `options` lists the document types that satisfy the request. A request has no answer box, so `evidenceIds` must cite the printed request. Its bounds count supplied documents, so they may exceed the number of types. A rule may target a request or test whether it was supplied, and a request carries no validations. The producer contract stays `pilot-2`.
 
-Ranked `track_a` leaves requests out, because it matches fields by answer box. `attachment_requests(candidate, gold)` matches requests one to one when their printed-request boxes overlap, and counts a pair only if every largest matching uses it. It scores each request, its label, role, document types and bounds, and the rules that target it, and lists ambiguous requests. Track B does not score supplied documents yet: that needs the rules in [#46](https://github.com/globalforms/toolkit/issues/46). Conditional requests in examples 1, 2 and 5 of [#47](https://github.com/globalforms/toolkit/issues/47) and the meaning of rule conditions on multi-select answers remain open under #46. See the [attachments fixture](fixtures/attachments/review.json).
+Ranked `track_a` leaves requests out, because it matches fields by answer box. `attachment_requests(candidate, gold)` matches requests one to one when their printed-request boxes overlap, and counts a pair only if every largest matching uses it. It scores each request, its label, role, document types and bounds, and lists ambiguous requests. Rules on requests are not scored yet, and Track B does not score supplied documents. See the [attachments fixture](fixtures/attachments/review.json).
+
+### Rules
+
+From `pilot-3` a rule says when a field is filled, left blank or optional, as proposed in [#46](https://github.com/globalforms/toolkit/issues/46): `{"if": {"field": "proof", "op": "eq", "value": "Yes"}, "then": "fill", "fields": ["bank_proof"], "evidenceIds": ["proof_line"]}`. `then` is `fill`, `not_fill` or `optional`. `if` is `true`, an option check (`eq`, `ne`), a presence check (`exists`), a printed fact (`{"fact": "company_owner"}`), or these joined with `all`, `any` and `not`. `eq` means the option is ticked, alone or among others. `facts` lists printed conditions that no box asks, each with its text and evidence. A section target is shorthand for every field inside it. Earlier versions keep their rules, and the producer contract stays `pilot-2`.
+
+Scoring does not read these rules yet: Track A skips them. See [when to fill a field](pilot/discussion/rules-engine.md) and the [rules fixture](fixtures/rules/review.json).
 
 ### Error flags
 

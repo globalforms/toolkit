@@ -205,10 +205,12 @@
   },
   "rules": [
     {
-      "effect": "required",
-      "controller": "account_type",
-      "op": "eq",
-      "option": "Savings",
+      "if": {
+        "field": "account_type",
+        "op": "eq",
+        "value": "Savings"
+      },
+      "then": "fill",
       "fields": [
         "deposit_slip"
       ],
@@ -217,10 +219,12 @@
       ]
     },
     {
-      "effect": "required",
-      "controller": "account_type",
-      "op": "eq",
-      "option": "Cheque",
+      "if": {
+        "field": "account_type",
+        "op": "eq",
+        "value": "Cheque"
+      },
+      "then": "fill",
       "fields": [
         "cancelled_cheque"
       ],

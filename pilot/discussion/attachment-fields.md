@@ -9,9 +9,9 @@ It builds on the named bounds in [#48](https://github.com/globalforms/toolkit/pu
 | #47 asks for | In this change |
 | --- | --- |
 | The attachment field: document types, no answer box, a count of documents | Yes |
-| Track A: find each request, its document types, its bounds and its rules | Yes, as a diagnostic |
+| Track A: find each request, its document types and its bounds | Yes, as a diagnostic |
 | Examples 3 (photo ID and two photos) and 4 (account type decides the document) | Yes |
-| Examples 1, 2 and 5 | No. They need [#46](https://github.com/globalforms/toolkit/issues/46) conditions such as "if an account number is given" and "if the owner is a company". |
+| Examples 1, 2 and 5 | No. They need [#46](https://github.com/globalforms/toolkit/issues/46) conditions such as "if an account number is given" and "if the owner is a company". The [rules fixture](rules-engine.md) writes them. |
 | Track B: check the documents a submission supplies | No. Whether a document is required or allowed comes from #46 rules. Checking supplied documents also needs a reviewed list of the documents in each scenario. |
 
 ## Observation
@@ -83,12 +83,12 @@ So roughly one form in six asks for documents (about 170 of 994 after precision)
   - `regions`: always empty.
   - `evidenceIds`: at least one, citing the printed request.
   - `cardinality`: #48's named bounds, counting documents. Bounds may exceed the number of types: two photos of one type is `{"min": 2}`.
-  - A request can be the target of a rule, as in example 4. It cannot control a rule or carry a validation.
+  - A request can be the target of a rule, as in example 4. A rule can also test whether it was supplied. It carries no validation.
 - **Old records.** `pilot-0` to `pilot-2` cannot hold a request. The producer contract stays `pilot-2`, and its JSON schema is unchanged.
 - **Track A.**
   - The ranked components leave requests and their rule targets out, so every published score is unchanged.
   - The new diagnostic `attachment_requests` matches requests one to one when their printed-request boxes overlap. A pair counts only if every largest matching uses it. The other candidates are reported as ambiguous and earn nothing. Document types are never used to decide a match, because they are what is scored.
-  - For each matched pair it scores the request as a whole, the label, the role, each document type, each bound, and the rules that target the request.
+  - For each matched pair it scores the request as a whole, the label, the role, each document type, and each bound. Rules that target a request are written in the [new format](rules-engine.md) and are not scored yet.
 - **Affected parts:**
   - the schema reader
   - Track A
@@ -100,14 +100,14 @@ So roughly one form in six asks for documents (about 170 of 994 after precision)
 
 **Track A, in [the sample](../../fixtures/attachments/review.json)**
 
-| Case | Requests | Document types | Bounds | Requiredness | Matched |
-| --- | --- | --- | --- | --- | --- |
-| Correct: every request found | 4 TP | 6 TP | min 1 TP | 2 TP | 4 of 4 |
-| Mistake: photo ID and photos merged into one request | 2 TP, 1 FP, 2 FN | 2 TP, 4 FP, 4 FN | min 1 FN | 2 TP | 2 of 4 |
-| Mistake: "Other photo document" left out | 3 TP, 1 FP, 1 FN | 5 TP, 1 FN | min 1 TP | 2 TP | 4 of 4 |
-| Mistake: a maximum of two photos added | 3 TP, 1 FP, 1 FN | 6 TP | min 1 TP, max 1 FP | 2 TP | 4 of 4 |
-| Mistake: account branches swapped | 4 TP | 6 TP | min 1 TP | 2 FP, 2 FN | 4 of 4 |
-| Ambiguous: both bank documents cite the whole line | 2 TP, 2 FP, 2 FN | 4 TP, 2 FP, 2 FN | min 1 TP | 2 FP, 2 FN | 2 of 4 |
+| Case | Requests | Document types | Bounds | Matched |
+| --- | --- | --- | --- | --- |
+| Correct: every request found | 4 TP | 6 TP | min 1 TP | 4 of 4 |
+| Mistake: photo ID and photos merged into one request | 2 TP, 1 FP, 2 FN | 2 TP, 4 FP, 4 FN | min 1 FN | 2 of 4 |
+| Mistake: "Other photo document" left out | 3 TP, 1 FP, 1 FN | 5 TP, 1 FN | min 1 TP | 4 of 4 |
+| Mistake: a maximum of two photos added | 3 TP, 1 FP, 1 FN | 6 TP | min 1 TP, max 1 FP | 4 of 4 |
+| Mistake: account branches swapped (rules, not scored yet) | 4 TP | 6 TP | min 1 TP | 4 of 4 |
+| Ambiguous: both bank documents cite the whole line | 2 TP, 2 FP, 2 FN | 4 TP, 2 FP, 2 FN | min 1 TP | 2 of 4 |
 
 The ambiguous case is the one #47 points to in example 4: two requests grounded on the same printed text. Matching by evidence cannot tell them apart, so neither is credited. The reference cites each clause separately, and a prediction that does the same is matched.
 

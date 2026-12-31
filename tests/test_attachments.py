@@ -67,10 +67,12 @@ class AttachmentContractTests(TestCase):
         with self.assertRaisesRegex(ValidationError, "Attachment field at 'photo_id' requires pilot-3"):
             FormSpec.model_validate(legacy)
 
-    def test_rules_may_target_but_not_be_controlled_by_requests(self):
+    def test_rules_may_test_whether_a_request_is_supplied_but_not_its_type(self):
         controlled = deepcopy(self.ref)
-        controlled["rules"][0].update(controller="photos", option="Passport-size photo")
-        with self.assertRaisesRegex(ValidationError, "Unknown controller"):
+        controlled["rules"][0]["if"] = {"field": "photos", "op": "exists"}
+        FormSpec.model_validate(controlled)
+        controlled["rules"][0]["if"] = {"field": "photos", "op": "eq", "value": "Passport-size photo"}
+        with self.assertRaisesRegex(ValidationError, "eq needs a printed option of a choice field"):
             FormSpec.model_validate(controlled)
         validated = deepcopy(self.ref)
         validated["validations"] = [{"kind": "length", "fields": ["photos"], "max": 3, "evidenceIds": ["photos_line"]}]
@@ -87,19 +89,13 @@ class TrackAAttachmentTests(TestCase):
     """Expected document-request counts for each synthetic prediction."""
 
     EXPECTED = {
-        "matches": dict(requests=(4, 0, 0), types=(6, 0, 0), low=(1, 0, 0), high=(0, 0, 0),
-                        required=(2, 0, 0), coverage=(4, 4), ambiguous=[]),
-        "merged-requests": dict(requests=(2, 1, 2), types=(2, 4, 4), low=(0, 0, 1), high=(0, 0, 0),
-                                required=(2, 0, 0), coverage=(2, 4), ambiguous=["photo_id", "photos"]),
-        "missing-alternative": dict(requests=(3, 1, 1), types=(5, 0, 1), low=(1, 0, 0), high=(0, 0, 0),
-                                    required=(2, 0, 0), coverage=(4, 4), ambiguous=[]),
-        "exactly-two-photos": dict(requests=(3, 1, 1), types=(6, 0, 0), low=(1, 0, 0), high=(0, 1, 0),
-                                   required=(2, 0, 0), coverage=(4, 4), ambiguous=[]),
-        "shared-sentence": dict(requests=(2, 2, 2), types=(4, 2, 2), low=(1, 0, 0), high=(0, 0, 0),
-                                required=(0, 2, 2), coverage=(2, 4),
+        "matches": dict(requests=(4, 0, 0), types=(6, 0, 0), low=(1, 0, 0), high=(0, 0, 0), coverage=(4, 4), ambiguous=[]),
+        "merged-requests": dict(requests=(2, 1, 2), types=(2, 4, 4), low=(0, 0, 1), high=(0, 0, 0), coverage=(2, 4), ambiguous=["photo_id", "photos"]),
+        "missing-alternative": dict(requests=(3, 1, 1), types=(5, 0, 1), low=(1, 0, 0), high=(0, 0, 0), coverage=(4, 4), ambiguous=[]),
+        "exactly-two-photos": dict(requests=(3, 1, 1), types=(6, 0, 0), low=(1, 0, 0), high=(0, 1, 0), coverage=(4, 4), ambiguous=[]),
+        "shared-sentence": dict(requests=(2, 2, 2), types=(4, 2, 2), low=(1, 0, 0), high=(0, 0, 0), coverage=(2, 4),
                                 ambiguous=["cancelled_cheque", "deposit_slip"]),
-        "swapped-branches": dict(requests=(4, 0, 0), types=(6, 0, 0), low=(1, 0, 0), high=(0, 0, 0),
-                                 required=(0, 2, 2), coverage=(4, 4), ambiguous=[]),
+        "swapped-branches": dict(requests=(4, 0, 0), types=(6, 0, 0), low=(1, 0, 0), high=(0, 0, 0), coverage=(4, 4), ambiguous=[]),
     }
 
     def setUp(self):
@@ -113,7 +109,7 @@ class TrackAAttachmentTests(TestCase):
                 self.assertEqual(result["document types"], expected["types"])
                 self.assertEqual(result["cardinality min"], expected["low"])
                 self.assertEqual(result["cardinality max"], expected["high"])
-                self.assertEqual(result["requiredness"], expected["required"])
+                self.assertEqual(result["requiredness"], (0, 0, 0))  # if/then rules are not scored yet.
                 self.assertEqual(result["coverage"], expected["coverage"])
                 self.assertEqual(result["ambiguous"], expected["ambiguous"])
 
